@@ -63,9 +63,10 @@ void main(){
   float depth = smoothstep(0.02, 0.42, r);
   vec3 outc = mix(uBg, tile, occ * inside * depth);
   // disco escuro: cresce do centro no clique; encolhe na abertura
-  // clique: acelera e escurece por inteiro, sem clarão (só vai ao fundo)
-  outc = mix(outc, uBg, smoothstep(0.15, 0.9, uHole));
-  float R = uHole * 1.5;
+  // clique: primeiro só acelera; o escuro vem no último terço, sem clarão
+  float dark = smoothstep(0.6, 1.0, uHole);
+  outc = mix(outc, uBg, dark * 0.85);
+  float R = dark * 1.5;
   outc = mix(outc, uBg, 1.0 - smoothstep(R - 0.06, R, r));
   float Ri = uIntro * 1.5;
   outc = mix(uBg, outc, 1.0 - smoothstep(Ri - 0.06, Ri, r));
@@ -213,7 +214,8 @@ export function WorkTunnel({
 
     const tick = (_t: number, delta: number) => {
       if (!state.ready || !state.visible) return;
-      state.drift += (delta / 1000) * (0.07 + state.hole * state.hole * 9);
+      // aceleração contínua: a velocidade cresce com o cubo, até ~25× no fim
+      state.drift += (delta / 1000) * (0.07 + state.hole * state.hole * state.hole * 25);
       state.travel = (state.progress * RINGS) / RPU + state.drift;
       gl.uniform1f(u("uTravel"), state.travel);
       gl.uniform1f(u("uHover"), state.hover);
@@ -263,7 +265,7 @@ export function WorkTunnel({
       setHover(null);
       canvas.style.cursor = "default";
       // buraco negro: gira, acelera e escurece do centro para fora; então abre o case
-      gsap.to(state, { hole: 1, duration: 1, ease: "power2.in", onComplete: () => router.push(href) });
+      gsap.to(state, { hole: 1, duration: 1.7, ease: "none", onComplete: () => router.push(href) });
     };
     canvas.addEventListener("pointermove", onMove);
     canvas.addEventListener("pointerleave", onLeave);

@@ -18,8 +18,10 @@ import { prefersReducedMotion } from "@/lib/motion";
  * elemento a cada quadro (getBoundingClientRect), então o agente nunca fica
  * para trás no scroll e termina mesmo no rodapé, onde não há mais o que rolar.
  *
- * Descendo: todo componente que entra na tela é construído, toda vez.
- * Subindo: 1 em cada 4 (25%) recebe o efeito reverso (a seleção encolhe).
+ * Só na PRIMEIRA DESCIDA (decisão do Zeca: em excesso polui): da segunda seção
+ * até o rodapé, cada componente é construído uma vez, só rolando para baixo.
+ * Ao chegar no rodapé e os agentes terminarem, o efeito conclui: a camada sai
+ * e não volta mais nesta sessão do navegador (sessionStorage).
  * As pastas de projeto (.directory-icon) entram sempre, fora do limite.
  */
 
@@ -27,8 +29,7 @@ const SECTIONS = "#work, #about, #services, #process, #contact, #writing, #colop
 const PICK = "h1, h2, h3, img, figure, p, li, a, button";
 const FOLDERS = ".directory-icon";
 const MAX_PER_SECTION = 6;
-const UP_EVERY = 4; // subindo: 25% dos componentes
-const COOLDOWN = 1.2; // s antes de o mesmo componente ser construído de novo
+const DONE_KEY = "mendeshift:agentic-build";
 
 const AGENTS = [
   { label: "mendebot · layout", accent: false },
@@ -48,7 +49,7 @@ const ARROW =
 type Agent = {
   cur: HTMLDivElement; box: HTMLDivElement; tag: HTMLSpanElement;
   x: number; y: number; shown: boolean; idleSince: number;
-  task: { el: Element; name: string; p: number; fromX: number; fromY: number; rev: boolean } | null;
+  task: { el: Element; name: string; p: number; fromX: number; fromY: number } | null;
 };
 
 const ease = gsap.parseEase("power3.inOut");
@@ -62,6 +63,9 @@ function usable(el: Element) {
 export function AgenticBuild() {
   useEffect(() => {
     if (prefersReducedMotion()) return;
+    try {
+      if (sessionStorage.getItem(DONE_KEY)) return;
+    } catch {}
 
     const targets: Element[] = [];
     document.querySelectorAll(SECTIONS).forEach((section) => {
@@ -87,23 +91,19 @@ export function AgenticBuild() {
       return { cur, box, tag: box.querySelector("span")!, x: 0, y: 0, shown: false, idleSince: 0, task: null };
     });
 
-    const queue: { el: Element; rev: boolean }[] = [];
-    const lastBuilt = new WeakMap<Element, number>();
-    const busy = new Set<Element>();
-    let lastY = window.scrollY, dir = 1, upCount = 0;
+    const queue: Element[] = [];
+    const done = new WeakSet<Element>();
+    let lastY = window.scrollY, dir = 1, reachedEnd = false, finished = false;
     const readDir = () => {
       const y = window.scrollY;
       if (y !== lastY) { dir = y > lastY ? 1 : -1; lastY = y; }
     };
     const io = new IntersectionObserver((entries) => {
       readDir();
-      const now = gsap.ticker.time;
+      if (dir < 0) return; // subindo: nada
       for (const e of entries) {
         const el = e.target;
-        if (!e.isIntersecting || busy.has(el) || queue.some((q) => q.el === el)) continue;
-        if (now - (lastBuilt.get(el) ?? -Infinity) < COOLDOWN) continue;
-        if (dir > 0) queue.push({ el, rev: false });
-        else if (upCount++ % UP_EVERY === 0) queue.push({ el, rev: true });
+        if (e.isIntersecting && !done.has(el) && !queue.includes(el)) queue.push(el);
       }
     }, { threshold: 0.3 });
     targets.forEach((t) => io.observe(t));
@@ -112,7 +112,9 @@ export function AgenticBuild() {
 
     const assign = (agent: Agent, now: number) => {
       while (queue.length) {
-        const { el, rev } = queue.shift()!;
+        const el = queue.shift()!;
+        done.add(el);
+        io.unobserve(el);
         const r = el.getBoundingClientRect();
         if (!inView(r)) continue; // passou rápido demais: segue sem ele
         if (!agent.shown) {
@@ -123,8 +125,7 @@ export function AgenticBuild() {
           agent.cur.style.opacity = "1";
         }
         const name = LABEL[el.tagName] ?? "bloco";
-        busy.add(el);
-        agent.task = { el, name, p: 0, fromX: agent.x, fromY: agent.y, rev };
+        agent.task = { el, name, p: 0, fromX: agent.x, fromY: agent.y };
         // fila grande (scroll rápido) = agentes mais rápidos
         const dur = Math.max(0.5, 1.1 - queue.length * 0.08);
         gsap.to(agent.task, { p: 1, duration: dur, ease: "none" });
@@ -136,8 +137,22 @@ export function AgenticBuild() {
       }
     };
 
+    const finish = () => {
+      finished = true;
+      try {
+        sessionStorage.setItem(DONE_KEY, "1");
+      } catch {}
+      gsap.ticker.remove(tick);
+      io.disconnect();
+      gsap.to(layer, { opacity: 0, duration: 0.4, onComplete: () => layer.remove() });
+    };
+
     const tick = (time: number) => {
       readDir();
+      const doc = document.documentElement;
+      if (!reachedEnd && window.scrollY + window.innerHeight >= doc.scrollHeight - 4) reachedEnd = true;
+      // concluiu: chegou no rodapé, fila vazia e todos os agentes já saíram
+      if (reachedEnd && !queue.length && agents.every((a) => !a.task && !a.shown)) return finish();
       for (const agent of agents) {
         const t = agent.task;
         if (!t) {
@@ -145,15 +160,12 @@ export function AgenticBuild() {
           continue;
         }
         const r = t.el.getBoundingClientRect();
-        // 0–0.4: vai ao canto; 0.4–0.9: arrasta a seleção; 0.9–1: solta.
-        // Reverso (subindo): começa no canto de baixo e a seleção encolhe.
+        // 0–0.4: vai ao canto; 0.4–0.9: arrasta a seleção; 0.9–1: solta
         const go = ease(clamp01(t.p / 0.4));
-        const d = ease(clamp01((t.p - 0.4) / 0.5));
-        const drag = t.rev ? 1 - d : d;
+        const drag = ease(clamp01((t.p - 0.4) / 0.5));
         if (t.p < 0.4) {
-          const tx = t.rev ? r.right : r.left, ty = t.rev ? r.bottom : r.top;
-          agent.x = t.fromX + (tx - t.fromX) * go;
-          agent.y = t.fromY + (ty - t.fromY) * go;
+          agent.x = t.fromX + (r.left - t.fromX) * go;
+          agent.y = t.fromY + (r.top - t.fromY) * go;
           agent.box.style.visibility = "hidden";
         } else {
           const w = r.width * drag, h = r.height * drag;
@@ -167,8 +179,6 @@ export function AgenticBuild() {
         }
         agent.cur.style.transform = `translate3d(${agent.x}px, ${agent.y}px, 0)`;
         if (t.p >= 1) {
-          busy.delete(t.el);
-          lastBuilt.set(t.el, time);
           agent.box.style.visibility = "hidden";
           agent.task = null;
           agent.idleSince = time;
@@ -178,6 +188,7 @@ export function AgenticBuild() {
     gsap.ticker.add(tick);
 
     return () => {
+      if (finished) return;
       gsap.ticker.remove(tick);
       io.disconnect();
       agents.forEach((a) => a.task && gsap.killTweensOf(a.task));
