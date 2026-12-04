@@ -3,6 +3,7 @@ import { getBlogPosts, type Locale } from "@/lib/blog";
 import { getProjectsByLocale } from "@/lib/projects";
 
 import { AboutSection } from "@/_components/about-section";
+import { AgenticBuild } from "@/_components/agentic-build";
 import { ColophonSection } from "@/_components/colophon-section";
 import { CtaSection } from "@/_components/cta-section";
 import { HeroSection } from "@/_components/hero-section";
@@ -41,6 +42,7 @@ export default async function HomePage({ params }: Props) {
         />
         <ColophonSection showProjectCta={false} />
       </main>
+      <AgenticBuild />
     </>
   );
 }

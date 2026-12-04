@@ -455,3 +455,42 @@ body {
   }
 }
 
+
+/* ---------------------------------------------------------------------------
+   Agentic build (ilustração). Camada própria, fora do layout: não recebe
+   clique, não ocupa espaço e não altera nenhuma seção. Sem blur (00-DNA §2).
+--------------------------------------------------------------------------- */
+.ab-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.ab-stage { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.ab-box {
+  --ab-color: var(--foreground);
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  border: 1px solid var(--ab-color);
+  visibility: hidden;
+}
+.ab-box b {
+  position: absolute; width: 7px; height: 7px;
+  background: var(--background); border: 1px solid var(--ab-color);
+}
+.ab-box b:nth-child(1) { left: -4px; top: -4px; }
+.ab-box b:nth-child(2) { right: -4px; top: -4px; }
+.ab-box b:nth-child(3) { left: -4px; bottom: -4px; }
+.ab-box b:nth-child(4) { right: -4px; bottom: -4px; }
+.ab-box span, .ab-cursor em {
+  position: absolute; padding: 2px 6px; white-space: nowrap;
+  font: normal 10px/1.4 var(--font-mono), ui-monospace, monospace; letter-spacing: .06em;
+  background: var(--ab-color); color: var(--background);
+}
+.ab-box span { left: 0; bottom: calc(100% + 6px); }
+.ab-cursor { --ab-color: var(--foreground); position: absolute; left: 0; top: 0; will-change: transform; }
+.ab-cursor svg { display: block; }
+.ab-cursor svg path { fill: var(--ab-color); stroke: var(--background); }
+.ab-cursor em { left: 16px; top: 16px; }
+.ab-accent { --ab-color: var(--accent); }
