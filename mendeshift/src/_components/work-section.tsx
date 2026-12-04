@@ -4,6 +4,7 @@ import { getServerTranslations } from "@/i18n/server";
 import { localeHref } from "@/lib/navigation";
 import type { Project } from "@/lib/projects";
 import { PortfolioArchive } from "./portfolio-archive";
+import { WorkViews } from "./work-views";
 
 export async function WorkSection({
   projects,
@@ -40,6 +41,18 @@ export async function WorkSection({
           </Link>
         </div>
       )}
+      <WorkViews
+        locale={locale}
+        projects={projects.flatMap(({ slug, title, category, previewImage }) =>
+          previewImage ? [{ slug, title, category, previewImage }] : [],
+        )}
+        labels={{
+          group: work("views_label"),
+          list: work("view_list"),
+          tunnel: work("view_tunnel"),
+          hint: work("tunnel_hint"),
+        }}
+      >
       <PortfolioArchive
         projects={projects.map(({ slug, title, category, shortDesc, tech, previewImage, previewImageAlt }) => ({
           slug, title, category, shortDesc, tech, previewImage, previewImageAlt,
@@ -50,6 +63,7 @@ export async function WorkSection({
         count={portfolio("folder_count", { count: projects.length })}
         archiveLink={work("explore")}
       />
+      </WorkViews>
     </section>
   );
 }

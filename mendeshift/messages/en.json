@@ -82,7 +82,11 @@
     "lead": "Real products in production — each case shows the client's problem, the solution built and the outcome delivered.",
     "view_case": "View full case",
     "explore": "Explore all cases",
-    "more": "+{count} cases in archive"
+    "more": "+{count} cases in archive",
+    "views_label": "How to view the cases",
+    "view_list": "List",
+    "view_tunnel": "Tunnel",
+    "tunnel_hint": "Scroll to fly through. Tap or hover a panel to see the case."
   },
   "principles": {
     "eyebrow": "04 / Method",

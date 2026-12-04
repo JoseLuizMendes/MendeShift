@@ -82,7 +82,11 @@
     "lead": "Produtos reais em produção — cada case mostra o problema do cliente, a solução construída e o resultado entregue.",
     "view_case": "Ver case completo",
     "explore": "Explorar todos os cases",
-    "more": "+{count} cases no arquivo"
+    "more": "+{count} cases no arquivo",
+    "views_label": "Forma de ver os cases",
+    "view_list": "Lista",
+    "view_tunnel": "Túnel",
+    "tunnel_hint": "Role para atravessar. Toque ou passe o mouse num painel para ver o case."
   },
   "principles": {
     "eyebrow": "04 / Método",
