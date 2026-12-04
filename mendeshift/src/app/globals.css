@@ -468,10 +468,9 @@ body {
   overflow: hidden;
   contain: strict;
 }
-.ab-stage { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
 .ab-box {
   --ab-color: var(--foreground);
-  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform;
   border: 1px solid var(--ab-color);
   visibility: hidden;
 }
@@ -489,7 +488,11 @@ body {
   background: var(--ab-color); color: var(--background);
 }
 .ab-box span { left: 0; bottom: calc(100% + 6px); }
-.ab-cursor { --ab-color: var(--foreground); position: absolute; left: 0; top: 0; will-change: transform; }
+.ab-cursor {
+  --ab-color: var(--foreground);
+  position: absolute; left: 0; top: 0; will-change: transform;
+  opacity: 0; transition: opacity .3s var(--ease-interaction);
+}
 .ab-cursor svg { display: block; }
 .ab-cursor svg path { fill: var(--ab-color); stroke: var(--background); }
 .ab-cursor em { left: 16px; top: 16px; }

@@ -1198,7 +1198,7 @@
 .work-views-toggle button[aria-pressed="true"] { background: var(--foreground); color: var(--background); }
 .work-views-toggle button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-.work-tunnel { position: relative; height: 260svh; margin-top: 1rem; }
+.work-tunnel { position: relative; height: 200svh; margin-top: 1rem; }
 .work-tunnel-sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; background: var(--background); }
 .work-tunnel canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
 .work-tunnel-hint { position: absolute; left: clamp(1rem, 5.5vw, 5rem); top: 1.25rem; color: var(--muted-foreground); }
@@ -1207,16 +1207,4 @@
   padding: 2px 8px; background: var(--foreground); color: var(--background);
 }
 .work-tunnel-tag span { opacity: .7; }
-.work-tunnel-focus {
-  position: absolute; left: clamp(1rem, 5.5vw, 5rem); bottom: clamp(1.5rem, 8vh, 6rem);
-  display: grid; gap: 1rem; justify-items: start; max-width: min(30vw, 30rem);
-  clip-path: inset(0 0 100% 0); transition: clip-path .6s var(--ease-interaction);
-}
-.work-tunnel-focus[data-visible] { clip-path: inset(0 0 0 0); }
-.work-tunnel-focus .portfolio-display { color: var(--foreground); }
-@media (max-width: 759px) {
-  .work-tunnel-focus { top: 5.5rem; bottom: auto; max-width: none; right: clamp(1rem, 5.5vw, 5rem); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .work-tunnel-focus { transition: none; }
-}
+

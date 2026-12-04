@@ -86,7 +86,7 @@
     "views_label": "Forma de ver os cases",
     "view_list": "Lista",
     "view_tunnel": "Túnel",
-    "tunnel_hint": "Role para atravessar. Passe o mouse num painel para ver o case."
+    "tunnel_hint": "Role para atravessar. Toque ou passe o mouse num painel para ver o case."
   },
   "principles": {
     "eyebrow": "04 / Método",

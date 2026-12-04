@@ -51,7 +51,6 @@ export async function WorkSection({
           list: work("view_list"),
           tunnel: work("view_tunnel"),
           hint: work("tunnel_hint"),
-          viewCase: portfolio("view_case"),
         }}
       >
       <PortfolioArchive
