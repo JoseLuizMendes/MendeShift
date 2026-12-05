@@ -1,35 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ProtoPicker } from "../proto-picker";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * PROTÓTIPO — Visão de IA (plano 09-Plano-IA, Frente 1). Não é código de produção.
  *
  * Por cima da home real: controle "Pessoa · IA" fixo embaixo. Em "IA", uma
  * transição cobre a página e abre o leitor com o Markdown real do site
- * (/llms.txt, gerado das mesmas fontes das páginas). Três variantes da
- * transição, no eixo "quanto a troca aparece":
- *  1. Onda de pontos — retícula que nasce do controle e cobre a tela (molde HydraDB)
- *  2. Varredura — a retícula desce linha a linha, como um terminal lendo a página
- *  3. Corte seco — troca quase instantânea, sem retícula
+ * (/llms.txt, gerado das mesmas fontes das páginas). Transição: onda de pontos
+ * que nasce do controle e cobre a tela (molde HydraDB, com a retícula da casa).
  * Sem clarão (DNA): os pontos cobrem a página com o fundo, nunca acendem.
+ * O controle some enquanto a pessoa rola e volta quando ela para.
  */
 
-const NAMES = ["Onda de pontos", "Varredura", "Corte seco"];
 const CELL = 12;
 const BG = "#0b0c0f";
 const FG = "#e9e9ea";
 const ACCENT = "#ff4d4f";
 
 type Order = (x: number, y: number, w: number, h: number, ox: number, oy: number) => number;
-const ORDERS: (Order | null)[] = [
-  // distância ao controle, com ruído: arco que sai do botão
-  (x, y, w, h, ox, oy) => Math.hypot(x - ox, y - oy) / Math.hypot(w, h) + Math.random() * 0.12,
-  // de cima para baixo, linha a linha
-  (_x, y, _w, h) => y / h + Math.random() * 0.04,
-  null,
-];
+// distância ao controle, com ruído: arco que sai do botão
+const ORDER: Order = (x, y, w, h, ox, oy) => Math.hypot(x - ox, y - oy) / Math.hypot(w, h) + Math.random() * 0.12;
+const IDLE_MS = 650;
 
 /** Cobre (dir 1) ou descobre (dir -1) a tela em células, na ordem da variante. */
 function runWave(canvas: HTMLCanvasElement, order: Order, origin: [number, number], dir: 1 | -1, duration: number) {
@@ -98,7 +90,6 @@ function highlight(line: string) {
 }
 
 export function IaModeProto() {
-  const [variant, setVariant] = useState(0);
   const [view, setView] = useState<"pessoa" | "ia">("pessoa");
   const [md, setMd] = useState("");
   const [copied, setCopied] = useState<"" | "md" | "agente">("");
@@ -110,11 +101,6 @@ export function IaModeProto() {
     fetch("/llms.txt").then((r) => r.text()).then(setMd).catch(() => {});
   }, []);
 
-  const onChange = useCallback((i: number) => {
-    setVariant(i);
-    setView("pessoa");
-  }, []);
-
   useEffect(() => {
     document.documentElement.style.overflow = view === "ia" ? "hidden" : "";
     return () => {
@@ -122,22 +108,37 @@ export function IaModeProto() {
     };
   }, [view]);
 
+  // Some enquanto rola (página ou leitor), volta quando a pessoa para.
+  useEffect(() => {
+    const el = toggle.current;
+    if (!el) return;
+    let timer = 0;
+    const onScroll = () => {
+      el.dataset.hidden = "";
+      clearTimeout(timer);
+      timer = window.setTimeout(() => delete el.dataset.hidden, IDLE_MS);
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, []);
+
   const go = async (next: "pessoa" | "ia") => {
     if (busy.current || next === view) return;
-    const order = ORDERS[variant];
     const c = canvas.current;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!order || !c || reduce) {
+    if (!c || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       setView(next);
       return;
     }
     busy.current = true;
     const r = toggle.current!.getBoundingClientRect();
     const origin: [number, number] = [r.left + r.width / 2, r.top + r.height / 2];
-    await runWave(c, order, origin, 1, 520);
+    await runWave(c, ORDER, origin, 1, 520);
     setView(next);
     await new Promise((res) => requestAnimationFrame(() => res(null)));
-    await runWave(c, order, origin, -1, 460);
+    await runWave(c, ORDER, origin, -1, 460);
     busy.current = false;
   };
 
@@ -156,33 +157,36 @@ export function IaModeProto() {
   return (
     <>
       <style>{CSS}</style>
-      <ProtoPicker names={NAMES} onChange={onChange} position="top" />
 
       {view === "ia" && (
-        <div className="iam-reader" data-variant={variant}>
+        <div className="iam-reader">
           <header className="iam-bar">
-            <span className="iam-mark">MENDESHIFT<i>.</i></span>
-            <span>GET /</span>
-            <span className="iam-dim">Accept: text/markdown</span>
-            <span className="iam-spacer" />
-            <span className="iam-dim">{kb} KB · ~{(tokens(md) / 1000).toFixed(1)}k tokens</span>
-            <button type="button" onClick={() => copy("md")}>{copied === "md" ? "Copiado" : "Copiar"}</button>
-            <a href="/llms.txt" target="_blank" rel="noreferrer">Raw ↗</a>
+            <div className="iam-row">
+              <span className="iam-mark">MENDESHIFT<i>.</i></span>
+              <span className="iam-actions">
+                <button type="button" onClick={() => copy("md")}>{copied === "md" ? "Copiado" : "Copiar"}</button>
+                <a href="/llms.txt" target="_blank" rel="noreferrer">Raw ↗</a>
+              </span>
+            </div>
+            <p className="iam-meta">
+              <span>GET /</span><span>Accept: text/markdown</span><span>{kb} KB</span><span>~{(tokens(md) / 1000).toFixed(1)}k tokens</span>
+            </p>
           </header>
+          <button type="button" className="iam-agent" onClick={() => copy("agente")}>
+            <span aria-hidden="true">→</span> {copied === "agente" ? "Contexto copiado. Cole no seu agente." : "Copiar contexto para o seu agente"}
+          </button>
           <ol className="iam-code">
             {lines.map((l, i) => (
-              <li key={i}><span className="iam-n">{i + 1}</span><code>{l ? highlight(l) : " "}</code></li>
+              <li key={i}><span className="iam-n">{i + 1}</span><code>{l ? highlight(l) : " "}</code></li>
             ))}
           </ol>
-          <button type="button" className="iam-agent" onClick={() => copy("agente")}>
-            {copied === "agente" ? "Contexto copiado" : "Copiar contexto para o seu agente"}
-          </button>
         </div>
       )}
 
       <canvas ref={canvas} className="iam-wave" aria-hidden="true" />
 
-      <div ref={toggle} role="group" aria-label="Ver como" className="iam-toggle">
+      <div ref={toggle} role="group" aria-label="Ver como" className="iam-toggle" data-view={view}>
+        <span className="iam-thumb" aria-hidden="true" />
         <button type="button" aria-pressed={view === "pessoa"} onClick={() => go("pessoa")}>Pessoa</button>
         <button type="button" aria-pressed={view === "ia"} onClick={() => go("ia")}>IA</button>
       </div>
@@ -191,34 +195,50 @@ export function IaModeProto() {
 }
 
 const CSS = `
-.iam-toggle{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:90;display:flex;padding:3px;gap:2px;
-  background:${BG};border:1px solid color-mix(in oklab,${FG} 18%,transparent);font:500 11px/1 var(--font-mono),ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
-.iam-toggle button{height:26px;padding:0 14px;color:color-mix(in oklab,${FG} 60%,transparent);background:transparent;border:0;cursor:pointer;transition:color 150ms ease-out,background-color 150ms ease-out}
-.iam-toggle button[aria-pressed=true]{background:${FG};color:${BG}}
+.iam-toggle{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:90;display:grid;grid-template-columns:1fr 1fr;padding:2px;
+  background:${BG};border:1px solid color-mix(in oklab,${FG} 16%,transparent);font:500 10px/1 var(--font-mono),ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;
+  transform:translate(-50%,0);opacity:1;transition:transform 260ms cubic-bezier(.23,1,.32,1),opacity 200ms ease-out}
+.iam-toggle[data-hidden]:not(:focus-within){transform:translate(-50%,calc(100% + 24px));opacity:0;transition-duration:180ms;transition-timing-function:ease-in}
+.iam-thumb{position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);background:${FG};transition:transform 300ms cubic-bezier(.23,1,.32,1)}
+.iam-toggle[data-view=ia] .iam-thumb{transform:translateX(100%)}
+.iam-toggle button{position:relative;height:26px;min-width:64px;padding:0 12px;color:color-mix(in oklab,${FG} 55%,transparent);background:transparent;border:0;cursor:pointer;
+  font:inherit;letter-spacing:inherit;text-transform:inherit;transition:color 200ms ease-out}
+.iam-toggle button[aria-pressed=true]{color:${BG}}
 .iam-toggle button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
 .iam-wave{position:fixed;inset:0;width:100vw;height:100vh;z-index:85;pointer-events:none}
-.iam-reader{position:fixed;inset:0;z-index:80;background:${BG};color:${FG};overflow:auto;font:400 12.5px/1.75 var(--font-mono),ui-monospace,monospace;padding-bottom:96px}
-.iam-bar{position:sticky;top:0;display:flex;align-items:center;gap:14px;padding:14px clamp(16px,3vw,40px);background:${BG};
-  border-bottom:1px solid color-mix(in oklab,${FG} 12%,transparent);font-size:11px;letter-spacing:.06em;text-transform:none}
-.iam-bar button,.iam-bar a{height:24px;padding:0 10px;border:1px solid color-mix(in oklab,${FG} 22%,transparent);background:transparent;color:${FG};font:inherit;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none}
-.iam-bar button:active{transform:scale(.97)}
+.iam-reader{position:fixed;inset:0;z-index:80;background:${BG};color:${FG};overflow:auto;overscroll-behavior:contain;font:400 12.5px/1.75 var(--font-mono),ui-monospace,monospace;padding-bottom:96px}
+.iam-bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:24px;padding:14px clamp(16px,3vw,40px);background:${BG};border-bottom:1px solid color-mix(in oklab,${FG} 10%,transparent)}
+.iam-row{display:flex;align-items:center;gap:24px}
 .iam-mark{font:400 18px/1 var(--font-display),sans-serif;letter-spacing:.02em}
 .iam-mark i{color:${ACCENT};font-style:normal}
-.iam-dim{color:color-mix(in oklab,${FG} 50%,transparent)}
-.iam-spacer{flex:1}
-.iam-code{list-style:none;margin:0;padding:20px clamp(16px,3vw,40px);max-width:1100px}
-.iam-code li{display:grid;grid-template-columns:48px 1fr;gap:16px}
-.iam-n{color:color-mix(in oklab,${FG} 28%,transparent);text-align:right;user-select:none}
+.iam-meta{display:flex;gap:14px;margin:0;font-size:10.5px;letter-spacing:.04em;color:color-mix(in oklab,${FG} 50%,transparent);white-space:nowrap;overflow:hidden}
+.iam-meta span:first-child{color:${FG}}
+.iam-actions{display:flex;gap:6px;margin-left:auto}
+.iam-bar{justify-content:space-between}
+.iam-actions button,.iam-actions a{height:24px;padding:0 10px;border:1px solid color-mix(in oklab,${FG} 20%,transparent);background:transparent;color:${FG};
+  font:500 10px/1 var(--font-mono),ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;text-decoration:none;transition:border-color 150ms ease-out}
+@media (hover:hover){.iam-actions button:hover,.iam-actions a:hover{border-color:${FG}}}
+.iam-actions button:active{transform:scale(.97)}
+.iam-agent{display:flex;gap:10px;align-items:center;margin:20px clamp(16px,3vw,40px) 0;padding:0;background:none;border:0;color:${ACCENT};cursor:pointer;
+  font:500 11px/1.4 var(--font-mono),ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left}
+@media (hover:hover){.iam-agent:hover{text-decoration:underline;text-underline-offset:4px}}
+.iam-agent:focus-visible,.iam-actions :focus-visible{outline:2px solid ${ACCENT};outline-offset:3px}
+.iam-code{list-style:none;margin:0;padding:16px clamp(16px,3vw,40px) 0;max-width:1100px}
+.iam-code li{display:grid;grid-template-columns:40px 1fr;gap:16px}
+.iam-n{color:color-mix(in oklab,${FG} 26%,transparent);text-align:right;user-select:none}
 .iam-code code{white-space:pre-wrap;word-break:break-word;font:inherit}
-.iam-h{color:${FG};font-weight:600}
+.iam-h{color:${FG};font-weight:500}
 .iam-q{color:color-mix(in oklab,${FG} 70%,transparent)}
 .iam-a{color:${ACCENT}}
 .iam-li{color:color-mix(in oklab,${FG} 85%,transparent)}
-.iam-agent{position:fixed;right:clamp(16px,3vw,40px);bottom:20px;z-index:81;height:32px;padding:0 14px;background:${ACCENT};color:${BG};border:0;
-  font:600 11px/1 var(--font-mono),ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
-.iam-agent:active{transform:scale(.97)}
-.iam-reader[data-variant="2"]{animation:iam-in 180ms ease-out}
-@keyframes iam-in{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion: reduce){.iam-reader{animation:none!important}}
-@media (max-width:640px){.iam-bar .iam-dim:nth-of-type(2){display:none}.iam-code li{grid-template-columns:32px 1fr;gap:10px}.iam-agent{left:16px;right:16px;bottom:60px}}
+@media (min-width:721px){.iam-row{display:contents}.iam-actions{order:1}}
+@media (max-width:720px){
+  .iam-bar{display:grid;gap:8px;padding:12px 16px calc(10px)}
+  .iam-reader{font-size:12px;line-height:1.7}
+  .iam-agent{margin:16px 16px 0}
+  .iam-code{padding:12px 16px 0}
+  .iam-code li{grid-template-columns:22px 1fr;gap:10px}
+  .iam-meta span:nth-child(2){display:none}
+}
+@media (prefers-reduced-motion: reduce){.iam-toggle,.iam-thumb{transition:none}}
 `;
