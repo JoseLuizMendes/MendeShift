@@ -1,11 +1,12 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 /**
- * PROTÓTIPO — Visão de IA (plano 09-Plano-IA, Frente 1). Não é código de produção.
+ * Visão de IA (plano 09-Plano-IA, Frente 1).
  *
- * Por cima da home real: controle "Pessoa · IA" fixo embaixo. Em "IA", uma
+ * Em todas as páginas: controle "Pessoa · IA" fixo embaixo. Em "IA", uma
  * transição cobre a página e abre o leitor com o Markdown real do site
  * (/llms.txt, gerado das mesmas fontes das páginas). Transição: onda de pontos
  * que nasce do controle e cobre a tela (molde HydraDB, com a retícula da casa).
@@ -89,7 +90,10 @@ function highlight(line: string) {
   );
 }
 
-export function IaModeProto() {
+export function AiView() {
+  const pathname = usePathname();
+  // A sala da AI Exploration ocupa a tela e tem os próprios controles embaixo.
+  const hidden = pathname?.endsWith("/ai-exploration");
   const [view, setView] = useState<"pessoa" | "ia">("pessoa");
   const [md, setMd] = useState("");
   const [copied, setCopied] = useState<"" | "md" | "agente">("");
@@ -153,6 +157,8 @@ export function IaModeProto() {
 
   const lines = md.split("\n");
   const kb = (new Blob([md]).size / 1024).toFixed(1);
+
+  if (hidden) return null;
 
   return (
     <>

@@ -9,7 +9,7 @@ import { ShaderImage } from "@/_components/shader-image";
 import { measure, type Tone } from "./contrast";
 
 /**
- * PROTÓTIPO — sala da AI Exploration (plano 09-Plano-IA, Frente 2). Não é código de produção.
+ * Sala da AI Exploration (plano 09-Plano-IA, Frente 2).
  *
  * Uma imagem por vez, de ponta a ponta. Molde: nicolaromei.com/ai-exploration
  * Saída girando e encolhendo (2 s), entrada pelo recorte (1,5 s, 0,75 s depois).
@@ -56,14 +56,14 @@ function breakTitle(chars: HTMLElement[]) {
   chars.forEach((c) => gsap.set(c, { opacity: Math.random() < 0.25 ? 0 : 0.2 + Math.random() * 0.8 }));
 }
 
-export function SalaProto({
+export function Sala({
   slides,
   labels,
   className,
 }: {
   slides: Slide[];
   className?: string;
-  labels: { intro: string; copy: string; copied: string; back: string; cases: string; prev: string; next: string; kicker: string };
+  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string };
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -250,8 +250,8 @@ export function SalaProto({
 
       <div className="sala-ui">
         <nav className="sala-back">
-          <span className="sala-mask"><Link className="sala-line" href="/">{labels.back}</Link></span>
-          <span className="sala-mask"><Link className="sala-line" href="/projetos">{labels.cases}</Link></span>
+          <span className="sala-mask"><Link className="sala-line" href={labels.backHref}>{labels.back}</Link></span>
+          <span className="sala-mask"><Link className="sala-line" href={labels.casesHref}>{labels.cases}</Link></span>
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
         <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>
@@ -275,7 +275,7 @@ export function SalaProto({
 }
 
 const CSS = `
-.sala{position:fixed;inset:0;z-index:70;background:#0b0c0f;overflow:hidden;touch-action:none;color:#f3f3f3;--pad:clamp(16px,2vw,28px)}
+.sala{position:fixed;inset:0;z-index:75;background:#0b0c0f;overflow:hidden;touch-action:none;color:#f3f3f3;--pad:clamp(16px,2vw,28px)}
 .sala-slide{position:absolute;inset:0;will-change:transform,clip-path;transform-origin:50% 50%}
 .sala-media{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover}
 .sala-slide .sala-media img,.sala-slide .sala-media canvas{width:100%!important;height:100%!important;object-fit:cover}
