@@ -12,9 +12,31 @@ import rehypePrettyCode, { type Options } from "rehype-pretty-code";
  * (`.prose-blog` em globals.css), o resto pelos componentes abaixo.
  */
 
+// Cores do tema abaixo de 4,5:1 sobre o fundo #22272e (WCAG AA; Lighthouse acusava os
+// comentários, #768390 = 3,88:1). Trocadas por tons do próprio GitHub que passam.
+const AA_COLORS: Record<string, string> = {
+  "#768390": "#8b949e",
+  "#636e7b": "#8b949e",
+  "#545d68": "#8b949e",
+  "#cc6b2c": "#e0823d",
+  "#e5534b": "#f47067",
+};
+const AA_RE = new RegExp(Object.keys(AA_COLORS).join("|"), "gi");
+
 const prettyCodeOptions: Options = {
   theme: "github-dark-dimmed",
   keepBackground: true,
+  transformers: [
+    {
+      name: "contraste-aa",
+      span(node) {
+        const style = node.properties.style;
+        if (typeof style === "string") {
+          node.properties.style = style.replace(AA_RE, (c) => AA_COLORS[c.toLowerCase()]);
+        }
+      },
+    },
+  ],
 };
 
 const components = {
