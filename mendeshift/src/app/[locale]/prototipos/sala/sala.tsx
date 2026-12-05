@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { gsap } from "gsap";
 
 import { ShaderImage } from "@/_components/shader-image";
+import { measure, type Tone } from "./contrast";
 
 /**
  * PROTÓTIPO — sala da AI Exploration (plano 09-Plano-IA, Frente 2). Não é código de produção.
@@ -58,12 +59,15 @@ function breakTitle(chars: HTMLElement[]) {
 export function SalaProto({
   slides,
   labels,
+  className,
 }: {
   slides: Slide[];
+  className?: string;
   labels: { intro: string; copy: string; copied: string; back: string; cases: string; prev: string; next: string; kicker: string };
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [tones, setTones] = useState<Record<string, Tone>>({});
   const root = useRef<HTMLDivElement>(null);
   const state = useRef({ index: 0, busy: false, last: 0 });
 
@@ -129,6 +133,46 @@ export function SalaProto({
     });
   }, []);
 
+  // Contraste do título: mede cada imagem na proporção da tela (regra geral, §4.3 do plano).
+  useEffect(() => {
+    let alive = true;
+    let timer = 0;
+    const imgs = new Map<string, Promise<HTMLImageElement>>();
+    const load = (src: string) => {
+      if (!imgs.has(src)) {
+        const img = new window.Image();
+        img.decoding = "async";
+        img.src = src;
+        imgs.set(src, img.decode().then(() => img));
+      }
+      return imgs.get(src)!;
+    };
+    const run = async () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      const entries = await Promise.all(
+        slides.map(async (s) => {
+          try {
+            return [s.id, measure(await load(s.src), w, h)] as const;
+          } catch {
+            return [s.id, { tom: "claro", faixa: false } as Tone] as const;
+          }
+        }),
+      );
+      if (alive) setTones(Object.fromEntries(entries));
+    };
+    run();
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(run, 200);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [slides]);
+
   // Roda, toque e teclado. A sala ocupa a tela: o scroll da página fica parado.
   useEffect(() => {
     const el = root.current;
@@ -176,20 +220,28 @@ export function SalaProto({
   };
 
   return (
-    <div ref={root} className="sala" data-lenis-prevent aria-roledescription="carrossel" aria-label="AI Exploration">
+    <div ref={root} className={className ? `sala ${className}` : "sala"} data-lenis-prevent aria-roledescription="carrossel" aria-label="AI Exploration">
       <style>{CSS}</style>
       {slides.map((s, i) => (
-        <section key={s.id} className="sala-slide" aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
+        <section key={s.id} className="sala-slide" data-tom={tones[s.id]?.tom ?? "claro"} data-faixa={tones[s.id]?.faixa ? "" : undefined} aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
           {s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes="100vw" position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
           ) : (
             <Image className="sala-media" src={s.src} alt={s.alt} fill sizes="100vw" priority={i === 0} quality={90} />
           )}
           <div className="sala-scrim" aria-hidden="true" />
+          <div className="sala-band" aria-hidden="true" />
           <h2 className="sala-title" aria-label={s.title}>
             <span aria-hidden="true">
-              {s.title.split("").map((ch, j) => (
-                <span key={j} className="sala-char">{ch === " " ? " " : ch}</span>
+              {s.title.split(" ").map((word, w) => (
+                <span key={w}>
+                  {w > 0 && " "}
+                  <span className="sala-word">
+                    {word.split("").map((ch, j) => (
+                      <span key={j} className="sala-char">{ch}</span>
+                    ))}
+                  </span>
+                </span>
               ))}
             </span>
           </h2>
@@ -229,7 +281,12 @@ const CSS = `
 .sala-slide .sala-media img,.sala-slide .sala-media canvas{width:100%!important;height:100%!important;object-fit:cover}
 .sala-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,12,15,.45) 0%,rgba(11,12,15,0) 20%,rgba(11,12,15,0) 72%,rgba(11,12,15,.55) 100%);pointer-events:none}
 .sala-title{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 var(--pad);text-align:center;pointer-events:none;text-wrap:balance;
-  font:600 clamp(34px,6.4vw,124px)/.95 var(--font-sans),sans-serif;letter-spacing:-.045em;text-transform:uppercase;color:#f3f3f3}
+  font:400 clamp(22px,5.2vw,100px)/1.05 var(--font-sala),var(--font-sans),sans-serif;letter-spacing:.01em;text-transform:uppercase;color:#f3f3f3;transition:color 0s}
+.sala-word{white-space:nowrap}
+.sala-slide[data-tom=escuro] .sala-title{color:#0b0c0f}
+.sala-band{position:absolute;left:0;right:0;top:30%;bottom:30%;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,rgba(11,12,15,0) 0%,rgba(11,12,15,.62) 28%,rgba(11,12,15,.62) 72%,rgba(11,12,15,0) 100%)}
+.sala-slide[data-faixa] .sala-band{opacity:1}
 .sala-ui{position:absolute;inset:0;z-index:5;pointer-events:none;font:500 10px/1.35 var(--font-sans),sans-serif;letter-spacing:.02em;text-transform:uppercase}
 .sala-ui a,.sala-ui button{pointer-events:auto}
 .sala-mask{display:block;overflow:hidden}

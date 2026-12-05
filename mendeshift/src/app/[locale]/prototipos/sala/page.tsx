@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Michroma } from "next/font/google";
 
 import { getServerTranslations } from "@/i18n/server";
 import { labStudies } from "@/lib/lab-studies";
@@ -7,6 +8,9 @@ import { SalaProto, type Slide } from "./sala";
 
 // Protótipo: fora do índice. Some quando a variante for escolhida.
 export const metadata: Metadata = { title: "Protótipo · AI Exploration", robots: { index: false, follow: false } };
+
+// Fonte do título da sala (escolha do Zeca, 2026-12-05). Carregada só nesta rota.
+const michroma = Michroma({ weight: "400", subsets: ["latin"], variable: "--font-sala", display: "swap" });
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -30,6 +34,7 @@ export default async function SalaPrototypePage({ params }: Props) {
 
   return (
     <SalaProto
+      className={michroma.variable}
       slides={slides}
       labels={{
         intro: t("lab_intro"),
