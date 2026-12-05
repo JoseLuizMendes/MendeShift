@@ -83,7 +83,6 @@ export function Sala({
 
   const slideEls = () => Array.from(root.current?.querySelectorAll<HTMLElement>(".sala-slide") ?? []);
   const charsOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-char"));
-  const linesOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-line"));
 
   // Estado inicial e entrada do primeiro slide.
   useLayoutEffect(() => {
@@ -92,7 +91,6 @@ export function Sala({
     const first = els[0];
     if (first) {
       breakTitle(charsOf(first));
-      gsap.fromTo(linesOf(first), { yPercent: 100 }, { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: 0.2 });
       burst(charsOf(first), 0.3);
     }
   }, []);
@@ -114,7 +112,6 @@ export function Sala({
       gsap.to(cur, { autoAlpha: 0, duration: 0.3, zIndex: 1 });
       gsap.fromTo(next, { autoAlpha: 0, zIndex: 2 }, { autoAlpha: 1, duration: 0.3, onComplete: () => { s.index = nextIndex; s.busy = false; } });
       gsap.set(charsOf(next), { opacity: 1 });
-      gsap.set(linesOf(next), { yPercent: 0 });
       return;
     }
 
@@ -126,14 +123,12 @@ export function Sala({
     });
     gsap.delayedCall(ENTER_DELAY, () => {
       gsap.set(next, { ...ENTER_FROM(dir), autoAlpha: 1, zIndex: 2, force3D: true });
-      gsap.set(linesOf(next), { yPercent: 100 });
       breakTitle(charsOf(next));
       gsap.to(next, {
         ...ENTER,
         force3D: true,
         onStart: () => {
           burst(charsOf(next), TEXT_AT);
-          gsap.to(linesOf(next), { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: TEXT_AT });
         },
         onComplete: () => {
           s.index = nextIndex;

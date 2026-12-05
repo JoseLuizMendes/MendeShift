@@ -38,7 +38,7 @@ export default async function AiExplorationPage({ params }: Props) {
       link: { href: localeHref("/#hero", locale), label: t("lab_open_home") } },
     { id: "signal", title: t("project_study"), alt: "", src: "/portfolio/agendamento-api.webp", ratio: 6536 / 4357, shader: {} },
     { id: "wardrobe", title: t("lab_wardrobe"), alt: "", src: "/portfolio/studio-developer.webp", ratio: 7752 / 4327,
-      shader: { wardrobeSrc: "/portfolio/studio-founder.webp" },
+      shader: { position: 0.76, wardrobeSrc: "/portfolio/studio-founder.webp" },
       link: { href: localeHref("/#about", locale), label: t("lab_open_studio") } },
   ];
 

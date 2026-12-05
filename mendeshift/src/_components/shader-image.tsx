@@ -407,7 +407,7 @@ export function ShaderImage({
   }, [src, position, trackParent, wardrobeSrc, sizes]);
 
   return (
-    <div className={className ? "shader-image " + className : "shader-image"} ref={surfaceRef}>
+    <div className={className ? "shader-image " + className : "shader-image"} ref={surfaceRef} data-shader-overlay={wardrobeSrc ? "" : undefined}>
       <Image key={src} ref={imageRef} src={src} alt={alt} sizes={sizes} quality={quality} fill preload={priority} fetchPriority={priority ? "high" : undefined} loading={loading} style={imagePosition} />
       <canvas ref={canvasRef} aria-hidden="true" />
     </div>
