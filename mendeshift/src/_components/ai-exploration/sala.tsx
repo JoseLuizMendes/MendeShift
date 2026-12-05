@@ -1,0 +1,327 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { gsap } from "gsap";
+
+import { ShaderImage } from "@/_components/shader-image";
+import { measure, type Tone } from "./contrast";
+
+/**
+ * Sala da AI Exploration (plano 09-Plano-IA, Frente 2).
+ *
+ * Uma imagem por vez, de ponta a ponta. Molde: nicolaromei.com/ai-exploration
+ * Saída girando e encolhendo (2 s), entrada pelo recorte (1,5 s, 0,75 s depois).
+ * O título "pisca" letra a letra só por opacidade: o brilho do original seria clarão (DNA).
+ */
+
+export type Slide = {
+  id: string;
+  title: string;
+  alt: string;
+  src: string;
+  prompt?: string;
+  link?: { href: string; label: string };
+  shader?: { position?: number; wardrobeSrc?: string };
+  /** Largura ÷ altura do arquivo. Define o tamanho baixado (ver coverSizes). */
+  ratio: number;
+};
+
+/**
+ * `sizes` de uma imagem em `object-fit: cover` na tela inteira. Em tela mais
+ * estreita que a imagem (celular em pé), ela é cortada nas laterais e fica com
+ * largura = altura da tela × proporção, não 100vw. Sem isso o navegador baixa
+ * a versão pela largura da tela e estica ~3× no celular.
+ */
+export const coverSizes = (ratio: number) => `(max-aspect-ratio: ${Math.round(ratio * 1000)}/1000) ${Math.ceil(ratio * 100)}vh, 100vw`;
+
+const FULL = "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)";
+// Tempos lidos do código do Nicola Romei em 2026-12-05 (padrão escolhido: o mais parecido com o dele).
+const EXIT = (d: 1 | -1): gsap.TweenVars => ({ scale: 0.25, rotation: 30, y: d > 0 ? "-200vh" : "200vh", autoAlpha: 0, duration: 2, ease: "power4.inOut" });
+const ENTER_DELAY = 0.75;
+const ENTER_FROM = (d: 1 | -1): gsap.TweenVars => ({
+  y: d > 0 ? "100vh" : "-100vh",
+  clipPath: d > 0 ? "polygon(20% 20%, 80% 20%, 80% 100%, 20% 100%)" : "polygon(20% 0%, 80% 0%, 80% 80%, 20% 80%)",
+});
+const ENTER: gsap.TweenVars = { y: 0, clipPath: FULL, duration: 1.5, ease: "power4.out" };
+const TEXT_AT = 0.75;
+
+/** Título "quebrado" que pisca e assenta (só opacidade). */
+function burst(chars: HTMLElement[], at = 0) {
+  const tl = gsap.timeline({ delay: at });
+  const n = Math.min(140, Math.max(70, chars.length * 6));
+  for (let i = 0; i < n; i++) {
+    const c = chars[Math.floor(Math.random() * chars.length)];
+    tl.to(c, { opacity: Math.random() * 0.15, duration: 0.02, ease: "none" }, Math.random() * 0.9)
+      .to(c, { opacity: 1, duration: 0.03, ease: "none" }, ">")
+      .to(c, { opacity: 0.1 + Math.random() * 0.25, duration: 0.02, ease: "none" }, ">")
+      .to(c, { opacity: 1, duration: 0.04, ease: "none" }, ">");
+  }
+  tl.to(chars, { opacity: 1, duration: 0.18, stagger: 0.008 });
+  return tl;
+}
+
+function breakTitle(chars: HTMLElement[]) {
+  chars.forEach((c) => gsap.set(c, { opacity: Math.random() < 0.25 ? 0 : 0.2 + Math.random() * 0.8 }));
+}
+
+export function Sala({
+  slides,
+  labels,
+  className,
+}: {
+  slides: Slide[];
+  className?: string;
+  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string };
+}) {
+  const [index, setIndex] = useState(0);
+  const [copied, setCopied] = useState(false);
+  const [tones, setTones] = useState<Record<string, Tone>>({});
+  const root = useRef<HTMLDivElement>(null);
+  const state = useRef({ index: 0, busy: false, last: 0 });
+
+  const slideEls = () => Array.from(root.current?.querySelectorAll<HTMLElement>(".sala-slide") ?? []);
+  const charsOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-char"));
+  const linesOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-line"));
+
+  // Estado inicial e entrada do primeiro slide.
+  useLayoutEffect(() => {
+    const els = Array.from(root.current?.querySelectorAll<HTMLElement>(".sala-slide") ?? []);
+    els.forEach((el, j) => gsap.set(el, { autoAlpha: j === 0 ? 1 : 0, clipPath: FULL, zIndex: j === 0 ? 2 : 1 }));
+    const first = els[0];
+    if (first) {
+      breakTitle(charsOf(first));
+      gsap.fromTo(linesOf(first), { yPercent: 100 }, { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: 0.2 });
+      burst(charsOf(first), 0.3);
+    }
+  }, []);
+
+  const go = useCallback((dir: 1 | -1) => {
+    const s = state.current;
+    const now = performance.now();
+    if (s.busy || now - s.last < 1000) return;
+    s.busy = true;
+    s.last = now;
+    const els = slideEls();
+    const cur = els[s.index];
+    const nextIndex = (s.index + dir + els.length) % els.length;
+    const next = els[nextIndex];
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setIndex(nextIndex);
+
+    if (reduce) {
+      gsap.to(cur, { autoAlpha: 0, duration: 0.3, zIndex: 1 });
+      gsap.fromTo(next, { autoAlpha: 0, zIndex: 2 }, { autoAlpha: 1, duration: 0.3, onComplete: () => { s.index = nextIndex; s.busy = false; } });
+      gsap.set(charsOf(next), { opacity: 1 });
+      gsap.set(linesOf(next), { yPercent: 0 });
+      return;
+    }
+
+    gsap.to(cur, {
+      ...EXIT(dir),
+      zIndex: 1,
+      force3D: true,
+      onComplete: () => { gsap.set(cur, { y: 0, rotation: 0, scale: 1, clipPath: FULL }); },
+    });
+    gsap.delayedCall(ENTER_DELAY, () => {
+      gsap.set(next, { ...ENTER_FROM(dir), autoAlpha: 1, zIndex: 2, force3D: true });
+      gsap.set(linesOf(next), { yPercent: 100 });
+      breakTitle(charsOf(next));
+      gsap.to(next, {
+        ...ENTER,
+        force3D: true,
+        onStart: () => {
+          burst(charsOf(next), TEXT_AT);
+          gsap.to(linesOf(next), { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: TEXT_AT });
+        },
+        onComplete: () => {
+          s.index = nextIndex;
+          s.busy = false;
+        },
+      });
+    });
+  }, []);
+
+  // Contraste do título: mede cada imagem na proporção da tela (regra geral, §4.3 do plano).
+  useEffect(() => {
+    let alive = true;
+    let timer = 0;
+    const imgs = new Map<string, Promise<HTMLImageElement>>();
+    const load = (src: string) => {
+      if (!imgs.has(src)) {
+        const img = new window.Image();
+        img.decoding = "async";
+        img.src = src;
+        imgs.set(src, img.decode().then(() => img));
+      }
+      return imgs.get(src)!;
+    };
+    const run = async () => {
+      const w = window.innerWidth, h = window.innerHeight;
+      const entries = await Promise.all(
+        slides.map(async (s) => {
+          try {
+            return [s.id, measure(await load(s.src), w, h)] as const;
+          } catch {
+            return [s.id, { tom: "claro", faixa: false } as Tone] as const;
+          }
+        }),
+      );
+      if (alive) setTones(Object.fromEntries(entries));
+    };
+    run();
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(run, 200);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [slides]);
+
+  // Roda, toque e teclado. A sala ocupa a tela: o scroll da página fica parado.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const html = document.documentElement;
+    const prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (Math.abs(e.deltaY) > 4) go(e.deltaY > 0 ? 1 : -1);
+    };
+    let startY = 0, armed = false;
+    const onStart = (e: TouchEvent) => { startY = e.touches[0].clientY; armed = true; };
+    const onMove = (e: TouchEvent) => {
+      if (e.touches.length > 1 || (window.visualViewport?.scale ?? 1) > 1.01) { armed = false; return; }
+      if (e.cancelable) e.preventDefault();
+      const d = startY - e.touches[0].clientY;
+      if (armed && Math.abs(d) > 50) { armed = false; go(d > 0 ? 1 : -1); }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (["ArrowDown", "ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(1); }
+      if (["ArrowUp", "ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); go(-1); }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      html.style.overflow = prev;
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [go]);
+
+  const current = slides[index];
+  const copy = async () => {
+    if (!current.prompt) return;
+    try {
+      await navigator.clipboard.writeText(current.prompt);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {}
+  };
+
+  return (
+    <div ref={root} className={className ? `sala ${className}` : "sala"} data-lenis-prevent aria-roledescription="carrossel" aria-label="AI Exploration">
+      <style>{CSS}</style>
+      {slides.map((s, i) => (
+        <section key={s.id} className="sala-slide" data-tom={tones[s.id]?.tom ?? "claro"} data-faixa={tones[s.id]?.faixa ? "" : undefined} aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
+          {s.shader ? (
+            <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
+          ) : (
+            <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={90} />
+          )}
+          <div className="sala-scrim" aria-hidden="true" />
+          <div className="sala-band" aria-hidden="true" />
+          <h2 className="sala-title" aria-label={s.title}>
+            <span aria-hidden="true">
+              {s.title.split(" ").map((word, w) => (
+                <span key={w}>
+                  {w > 0 && " "}
+                  <span className="sala-word">
+                    {word.split("").map((ch, j) => (
+                      <span key={j} className="sala-char">{ch}</span>
+                    ))}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </h2>
+        </section>
+      ))}
+
+      <div className="sala-ui">
+        <nav className="sala-back">
+          <span className="sala-mask"><Link className="sala-line" href={labels.backHref}>{labels.back}</Link></span>
+          <span className="sala-mask"><Link className="sala-line" href={labels.casesHref}>{labels.cases}</Link></span>
+        </nav>
+        <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
+        <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>
+        <div className="sala-action">
+          {current.prompt ? (
+            <button type="button" onClick={copy}>{copied ? labels.copied : labels.copy}</button>
+          ) : current.link ? (
+            <Link href={current.link.href}>{current.link.label} ↗</Link>
+          ) : null}
+        </div>
+        <p className="sala-count" aria-live="polite">
+          {String(index + 1).padStart(2, "0")} <span>/</span> {String(slides.length).padStart(2, "0")}
+        </p>
+        <div className="sala-sr">
+          <button type="button" onClick={() => go(-1)}>{labels.prev}</button>
+          <button type="button" onClick={() => go(1)}>{labels.next}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const CSS = `
+.sala{position:fixed;inset:0;z-index:75;background:#0b0c0f;overflow:hidden;touch-action:none;color:#f3f3f3;--pad:clamp(16px,2vw,28px)}
+.sala-slide{position:absolute;inset:0;will-change:transform,clip-path;transform-origin:50% 50%}
+.sala-media{position:absolute!important;inset:0;width:100%!important;height:100%!important;object-fit:cover}
+.sala-slide .sala-media img,.sala-slide .sala-media canvas{width:100%!important;height:100%!important;object-fit:cover}
+.sala-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,12,15,.45) 0%,rgba(11,12,15,0) 20%,rgba(11,12,15,0) 72%,rgba(11,12,15,.55) 100%);pointer-events:none}
+.sala-title{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:0 var(--pad);text-align:center;pointer-events:none;text-wrap:balance;
+  font:400 clamp(22px,5.2vw,100px)/1.05 var(--font-sala),var(--font-sans),sans-serif;letter-spacing:.01em;text-transform:uppercase;color:#f3f3f3;transition:color 0s}
+.sala-word{white-space:nowrap}
+.sala-slide[data-tom=escuro] .sala-title{color:#0b0c0f}
+.sala-band{position:absolute;left:0;right:0;top:30%;bottom:30%;pointer-events:none;opacity:0;
+  background:linear-gradient(180deg,rgba(11,12,15,0) 0%,rgba(11,12,15,.62) 28%,rgba(11,12,15,.62) 72%,rgba(11,12,15,0) 100%)}
+.sala-slide[data-faixa] .sala-band{opacity:1}
+.sala-ui{position:absolute;inset:0;z-index:5;pointer-events:none;font:500 10px/1.35 var(--font-sans),sans-serif;letter-spacing:.02em;text-transform:uppercase}
+.sala-ui a,.sala-ui button{pointer-events:auto}
+.sala-mask{display:block;overflow:hidden}
+.sala-line{display:block}
+.sala-back{position:absolute;left:var(--pad);top:var(--pad);display:grid;gap:1px}
+.sala-back a{color:#f3f3f3;text-decoration:none;opacity:.8;transition:opacity 150ms ease-out}
+@media (hover:hover){.sala-back a:hover{opacity:1}}
+.sala-intro{position:absolute;left:50%;top:var(--pad);width:min(420px,34vw);margin:0}
+.sala-kicker{position:absolute;left:var(--pad);bottom:var(--pad);margin:0;display:grid;gap:1px}
+.sala-kicker span:first-child{color:#ff4d4f}
+.sala-action{position:absolute;left:50%;bottom:var(--pad);transform:translateX(-50%)}
+.sala-action button,.sala-action a{height:26px;min-width:120px;padding:0 14px;display:inline-flex;align-items:center;justify-content:center;background:#f3f3f3;color:#0b0c0f;border:0;
+  font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;text-decoration:none;transition:transform 160ms cubic-bezier(.23,1,.32,1)}
+.sala-action button:active,.sala-action a:active{transform:scale(.97)}
+.sala-count{position:absolute;right:var(--pad);bottom:var(--pad);margin:0;display:flex;gap:8px;font-variant-numeric:tabular-nums}
+.sala-count span{opacity:.5}
+.sala-sr button{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sala-sr button:focus-visible{width:auto;height:30px;clip:auto;left:50%;bottom:64px;transform:translateX(-50%);padding:0 14px;background:#0b0c0f;color:#f3f3f3;border:1px solid #f3f3f3}
+.sala :focus-visible{outline:2px solid #ff4d4f;outline-offset:3px}
+@media (max-width:720px){
+  .sala{--pad:16px}
+  .sala-intro{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .sala-count{top:calc(var(--pad) + env(safe-area-inset-top));bottom:auto}
+  .sala-back{top:calc(var(--pad) + env(safe-area-inset-top))}
+  .sala-kicker,.sala-action{bottom:calc(var(--pad) + env(safe-area-inset-bottom))}
+  .sala-action{left:auto;right:var(--pad);transform:none}
+}
+`;
