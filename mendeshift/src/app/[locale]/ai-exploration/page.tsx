@@ -28,15 +28,16 @@ export default async function AiExplorationPage({ params }: Props) {
   const t = await getServerTranslations(locale, "portfolio");
   const lang = locale === "pt" ? "pt" : "en";
 
+  // Proporções medidas nos arquivos em 2026-12-05: lab e agendamento 6536×4357, hero 6774×3387, estúdio 7752×4327.
   // As 5 imagens geradas + os 3 estudos WebGL, um por tela (molde: nicolaromei.com/ai-exploration).
   const slides: Slide[] = [
     ...labStudies.map(({ id, prompt, ...copy }) => ({
-      id, prompt, title: copy[lang].title, alt: copy[lang].alt, src: `/portfolio/lab/${id}.webp`,
+      id, prompt, title: copy[lang].title, alt: copy[lang].alt, src: `/portfolio/lab/${id}.webp`, ratio: 6536 / 4357,
     })),
-    { id: "graphite", title: t("hero_study"), alt: "", src: "/portfolio/hero.webp", shader: { position: 0.72 },
+    { id: "graphite", title: t("hero_study"), alt: "", src: "/portfolio/hero.webp", ratio: 6774 / 3387, shader: { position: 0.72 },
       link: { href: localeHref("/#hero", locale), label: t("lab_open_home") } },
-    { id: "signal", title: t("project_study"), alt: "", src: "/portfolio/agendamento-api.webp", shader: {} },
-    { id: "wardrobe", title: t("lab_wardrobe"), alt: "", src: "/portfolio/studio-developer.webp",
+    { id: "signal", title: t("project_study"), alt: "", src: "/portfolio/agendamento-api.webp", ratio: 6536 / 4357, shader: {} },
+    { id: "wardrobe", title: t("lab_wardrobe"), alt: "", src: "/portfolio/studio-developer.webp", ratio: 7752 / 4327,
       shader: { wardrobeSrc: "/portfolio/studio-founder.webp" },
       link: { href: localeHref("/#about", locale), label: t("lab_open_studio") } },
   ];

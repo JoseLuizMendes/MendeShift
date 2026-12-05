@@ -24,7 +24,17 @@ export type Slide = {
   prompt?: string;
   link?: { href: string; label: string };
   shader?: { position?: number; wardrobeSrc?: string };
+  /** Largura ÷ altura do arquivo. Define o tamanho baixado (ver coverSizes). */
+  ratio: number;
 };
+
+/**
+ * `sizes` de uma imagem em `object-fit: cover` na tela inteira. Em tela mais
+ * estreita que a imagem (celular em pé), ela é cortada nas laterais e fica com
+ * largura = altura da tela × proporção, não 100vw. Sem isso o navegador baixa
+ * a versão pela largura da tela e estica ~3× no celular.
+ */
+export const coverSizes = (ratio: number) => `(max-aspect-ratio: ${Math.round(ratio * 1000)}/1000) ${Math.ceil(ratio * 100)}vh, 100vw`;
 
 const FULL = "polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)";
 // Tempos lidos do código do Nicola Romei em 2026-12-05 (padrão escolhido: o mais parecido com o dele).
@@ -225,9 +235,9 @@ export function Sala({
       {slides.map((s, i) => (
         <section key={s.id} className="sala-slide" data-tom={tones[s.id]?.tom ?? "claro"} data-faixa={tones[s.id]?.faixa ? "" : undefined} aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
           {s.shader ? (
-            <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes="100vw" position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
+            <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
           ) : (
-            <Image className="sala-media" src={s.src} alt={s.alt} fill sizes="100vw" priority={i === 0} quality={90} />
+            <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={90} />
           )}
           <div className="sala-scrim" aria-hidden="true" />
           <div className="sala-band" aria-hidden="true" />
