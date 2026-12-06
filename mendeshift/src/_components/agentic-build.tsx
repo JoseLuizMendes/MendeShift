@@ -23,6 +23,7 @@ gsap.registerPlugin(SplitText);
  * - Nada fica vazio: peça que espera demais na fila, que passa rápido pela tela
  *   ou que aparece rolando para cima surge sozinha.
  * - O que já está na tela quando o efeito liga (recarga no meio da página) fica.
+ * - Os cards 3D do processo (.process-puzzle) têm a própria montagem e ficam de fora.
  * - Com "reduzir movimento", ou depois da primeira descida (sessionStorage), não roda.
  * - Camada dos agentes é `position: fixed`, `pointer-events: none`, sem blur (00-DNA §2).
  */
@@ -88,7 +89,7 @@ export function AgenticBuild() {
       const pending = new Set<Element>();
       const targets: Element[] = [];
       document.querySelectorAll(SECTIONS).forEach((section) => {
-        const all = Array.from(section.querySelectorAll(PICK)).filter((el) => usable(el) && !el.closest(".portfolio-directory"));
+        const all = Array.from(section.querySelectorAll(PICK)).filter((el) => usable(el) && !el.closest(".portfolio-directory, .process-puzzle"));
         targets.push(...all.filter((el) => !all.some((o) => o !== el && o.contains(el))));
         targets.push(...Array.from(section.querySelectorAll(FOLDERS)).filter(usable));
       });
