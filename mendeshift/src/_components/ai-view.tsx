@@ -74,7 +74,8 @@ function runWave(canvas: HTMLCanvasElement, order: Order, origin: [number, numbe
         resolve();
       }
     };
-    requestAnimationFrame(frame);
+    // Primeiro quadro já sai na chamada: no descobrir (-1) a tela nasce coberta, sem um quadro da página por baixo.
+    frame(start);
   });
 }
 
@@ -139,10 +140,18 @@ export function AiView() {
     busy.current = true;
     const r = toggle.current!.getBoundingClientRect();
     const origin: [number, number] = [r.left + r.width / 2, r.top + r.height / 2];
-    await runWave(c, ORDER, origin, 1, 520);
-    setView(next);
-    await new Promise((res) => requestAnimationFrame(() => res(null)));
-    await runWave(c, ORDER, origin, -1, 460);
+    // Uma onda só por troca. Para IA os pontos cobrem a página e o leitor (mesmo fundo) fica por baixo;
+    // para Pessoa a tela começa coberta, como o leitor, e a onda descobre a página.
+    if (next === "ia") {
+      await runWave(c, ORDER, origin, 1, 520);
+      setView(next);
+      await new Promise((res) => requestAnimationFrame(() => res(null)));
+      c.getContext("2d")!.clearRect(0, 0, c.width, c.height);
+    } else {
+      const wave = runWave(c, ORDER, origin, -1, 520);
+      setView(next);
+      await wave;
+    }
     busy.current = false;
   };
 
