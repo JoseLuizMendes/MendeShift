@@ -5,7 +5,7 @@ import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-import { prefersReducedMotion } from "@/lib/motion";
+import { prefersReducedMotion, afterLoadIdle } from "@/lib/motion";
 import type { TunnelProject } from "./work-tunnel";
 
 // O placeholder reserva o mesmo espaço escuro do túnel: nada pula de lugar
@@ -65,11 +65,15 @@ export function WorkViews({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- preload é estável na prática (ref)
   }, [supported]);
 
-  useEffect(() => {
-    const canvas = document.createElement("canvas");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- capacidade do navegador só existe no cliente
-    setSupported(!prefersReducedMotion() && Boolean(canvas.getContext("webgl")) && projects.length > 0);
-  }, [projects.length]);
+  // Criar um contexto WebGL custa ~40 ms; o controle fica abaixo do hero, então testa depois do load.
+  useEffect(
+    () =>
+      afterLoadIdle(() => {
+        const canvas = document.createElement("canvas");
+        setSupported(!prefersReducedMotion() && Boolean(canvas.getContext("webgl")) && projects.length > 0);
+      }),
+    [projects.length],
+  );
 
   useEffect(() => {
     requestAnimationFrame(() => ScrollTrigger.refresh());
