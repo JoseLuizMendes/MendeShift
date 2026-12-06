@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 // Content-Security-Policy. Mantém 'unsafe-inline' em script/style porque o
@@ -46,6 +47,20 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Na Vercel os chunks são imutáveis por nome: se o nome não muda, a CDN segue servindo a
+  // versão antiga e a dica de compilação (abaixo) não chega ao navegador. O sal muda o nome
+  // de todos os chunks. Troque o valor sempre que mudar o que compile-hints escreve.
+  outputHashSalt: "v8-compile-hints-1",
+  compiler: {
+    // Dicas de compilação do V8 nos chunks de abertura (ver scripts/compile-hints.mjs).
+    // Roda aqui, e não depois do `next build`: na Vercel o adaptador copia os arquivos
+    // para a saída ainda dentro do build, e um passo posterior não chegava a produção.
+    runAfterProductionCompile: async ({ distDir, projectDir }) => {
+      const { addCompileHints } = await import("./scripts/compile-hints.mjs");
+      const marked = addCompileHints(path.resolve(projectDir, distDir));
+      console.log(`compile-hints: ${marked.length} chunk(s) marcados`);
+    },
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     qualities: [75, 90],
