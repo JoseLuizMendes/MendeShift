@@ -32,3 +32,30 @@ export function whenNear(el: Element, setup: () => (() => void) | void): () => v
     cleanup?.();
   };
 }
+
+/**
+ * Roda `setup` depois do load, quando o navegador fica ocioso. Para trabalho de
+ * abertura que não aparece no primeiro quadro: tira o custo da hidratação.
+ */
+export function afterLoadIdle(setup: () => (() => void) | void): () => void {
+  let cleanup: (() => void) | void;
+  let cancelled = false;
+  let idleId = 0;
+  const run = () => {
+    if (cancelled) return;
+    const go = () => {
+      if (!cancelled) cleanup = setup();
+    };
+    if ("requestIdleCallback" in window) idleId = requestIdleCallback(go, { timeout: 2000 });
+    else idleId = globalThis.setTimeout(go, 200) as unknown as number;
+  };
+  if (document.readyState === "complete") run();
+  else window.addEventListener("load", run, { once: true });
+  return () => {
+    cancelled = true;
+    window.removeEventListener("load", run);
+    if ("cancelIdleCallback" in window) cancelIdleCallback(idleId);
+    else clearTimeout(idleId);
+    cleanup?.();
+  };
+}
