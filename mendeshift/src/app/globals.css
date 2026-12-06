@@ -497,3 +497,9 @@ body {
 .ab-cursor svg path { fill: var(--ab-color); stroke: var(--background); }
 .ab-cursor em { left: 16px; top: 16px; }
 .ab-accent { --ab-color: var(--accent); }
+/* Ainda não construído: ocupa o espaço (sem salto de layout) e segue no DOM para leitor de tela. */
+.ab-pending { opacity: 0 !important; }
+.ab-caret {
+  position: absolute; left: 0; top: 0; width: 2px; will-change: transform;
+  background: var(--accent); visibility: hidden;
+}
