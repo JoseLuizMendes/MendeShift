@@ -47,6 +47,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Na Vercel os chunks são imutáveis por nome: se o nome não muda, a CDN segue servindo a
+  // versão antiga e a dica de compilação (abaixo) não chega ao navegador. O sal muda o nome
+  // de todos os chunks. Troque o valor sempre que mudar o que compile-hints escreve.
+  outputHashSalt: "v8-compile-hints-1",
   compiler: {
     // Dicas de compilação do V8 nos chunks de abertura (ver scripts/compile-hints.mjs).
     // Roda aqui, e não depois do `next build`: na Vercel o adaptador copia os arquivos
@@ -55,18 +59,6 @@ const nextConfig: NextConfig = {
       const { addCompileHints } = await import("./scripts/compile-hints.mjs");
       const marked = addCompileHints(path.resolve(projectDir, distDir));
       console.log(`compile-hints: ${marked.length} chunk(s) marcados`);
-      if (process.env.VERCEL) {
-        // DEBUG temporário: estrutura de static/ na Vercel.
-        const fs = await import("node:fs");
-        const root = path.resolve(projectDir, distDir);
-        console.log("compile-hints DEBUG marked:", marked.join(" "));
-        console.log("compile-hints DEBUG static:", fs.readdirSync(path.join(root, "static")).join(" "));
-        for (const f of marked) {
-          const base = path.basename(f);
-          const hits = (fs.readdirSync(root, { recursive: true }) as string[]).filter((x) => x.endsWith(base));
-          console.log("compile-hints DEBUG", base, "->", hits.join(" "));
-        }
-      }
     },
   },
   images: {
