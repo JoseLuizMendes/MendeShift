@@ -55,6 +55,18 @@ const nextConfig: NextConfig = {
       const { addCompileHints } = await import("./scripts/compile-hints.mjs");
       const marked = addCompileHints(path.resolve(projectDir, distDir));
       console.log(`compile-hints: ${marked.length} chunk(s) marcados`);
+      if (process.env.VERCEL) {
+        // DEBUG temporário: estrutura de static/ na Vercel.
+        const fs = await import("node:fs");
+        const root = path.resolve(projectDir, distDir);
+        console.log("compile-hints DEBUG marked:", marked.join(" "));
+        console.log("compile-hints DEBUG static:", fs.readdirSync(path.join(root, "static")).join(" "));
+        for (const f of marked) {
+          const base = path.basename(f);
+          const hits = (fs.readdirSync(root, { recursive: true }) as string[]).filter((x) => x.endsWith(base));
+          console.log("compile-hints DEBUG", base, "->", hits.join(" "));
+        }
+      }
     },
   },
   images: {
