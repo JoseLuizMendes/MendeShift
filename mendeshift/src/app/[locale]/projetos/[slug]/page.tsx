@@ -113,6 +113,7 @@ export default async function ProjectPage({ params }: Props) {
                   quality={90}
                   fill
                   preload
+                  fetchPriority="high"
                 />
               </div>
               <figcaption className="portfolio-mono">

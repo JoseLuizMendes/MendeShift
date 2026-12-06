@@ -1,7 +1,8 @@
 "use client";
 
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
@@ -77,13 +78,16 @@ export function Sala({
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
-  const [tones, setTones] = useState<Record<string, Tone>>({});
+  // O tom vai direto no DOM: 8 re-renders da sala (um por imagem medida) somavam tempo de bloqueio no celular.
+  const sections = useRef<(HTMLElement | null)[]>([]);
+  // O próximo slide só monta depois que a página carregou: a foto dele (até 3840 px) disputava a rede e a CPU do 1º.
+  const [warm, setWarm] = useState(false);
+  const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([0]));
   const root = useRef<HTMLDivElement>(null);
   const state = useRef({ index: 0, busy: false, last: 0 });
 
   const slideEls = () => Array.from(root.current?.querySelectorAll<HTMLElement>(".sala-slide") ?? []);
   const charsOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-char"));
-  const linesOf = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(".sala-line"));
 
   // Estado inicial e entrada do primeiro slide.
   useLayoutEffect(() => {
@@ -92,7 +96,6 @@ export function Sala({
     const first = els[0];
     if (first) {
       breakTitle(charsOf(first));
-      gsap.fromTo(linesOf(first), { yPercent: 100 }, { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: 0.2 });
       burst(charsOf(first), 0.3);
     }
   }, []);
@@ -108,13 +111,13 @@ export function Sala({
     const nextIndex = (s.index + dir + els.length) % els.length;
     const next = els[nextIndex];
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setSeen((prev) => new Set(prev).add(nextIndex));
     setIndex(nextIndex);
 
     if (reduce) {
       gsap.to(cur, { autoAlpha: 0, duration: 0.3, zIndex: 1 });
       gsap.fromTo(next, { autoAlpha: 0, zIndex: 2 }, { autoAlpha: 1, duration: 0.3, onComplete: () => { s.index = nextIndex; s.busy = false; } });
       gsap.set(charsOf(next), { opacity: 1 });
-      gsap.set(linesOf(next), { yPercent: 0 });
       return;
     }
 
@@ -126,14 +129,12 @@ export function Sala({
     });
     gsap.delayedCall(ENTER_DELAY, () => {
       gsap.set(next, { ...ENTER_FROM(dir), autoAlpha: 1, zIndex: 2, force3D: true });
-      gsap.set(linesOf(next), { yPercent: 100 });
       breakTitle(charsOf(next));
       gsap.to(next, {
         ...ENTER,
         force3D: true,
         onStart: () => {
           burst(charsOf(next), TEXT_AT);
-          gsap.to(linesOf(next), { yPercent: 0, duration: 1, ease: "power4.out", stagger: 0.05, delay: TEXT_AT });
         },
         onComplete: () => {
           s.index = nextIndex;
@@ -143,32 +144,46 @@ export function Sala({
     });
   }, []);
 
+  useEffect(() => {
+    const on = () => ("requestIdleCallback" in window ? requestIdleCallback(() => setWarm(true), { timeout: 1500 }) : setWarm(true));
+    if (document.readyState === "complete") on();
+    else window.addEventListener("load", on, { once: true });
+    return () => window.removeEventListener("load", on);
+  }, []);
+
   // Contraste do título: mede cada imagem na proporção da tela (regra geral, §4.3 do plano).
   useEffect(() => {
     let alive = true;
     let timer = 0;
     const imgs = new Map<string, Promise<HTMLImageElement>>();
+    // Mede numa miniatura de 640 px (a faixa lida tem 64 px): baixar e decodificar o original travava a página.
     const load = (src: string) => {
       if (!imgs.has(src)) {
         const img = new window.Image();
         img.decoding = "async";
-        img.src = src;
+        // A versão 1× do srcset (w=640); `props.src` é a 2× (w=1920).
+        const { srcSet, src: fallback } = getImageProps({ src, alt: "", width: 640, height: 640, quality: 75 }).props;
+        img.src = srcSet?.split(", ")[0]?.split(" ")[0] || fallback;
         imgs.set(src, img.decode().then(() => img));
       }
       return imgs.get(src)!;
     };
+    const idle = () => new Promise<void>((res) => ("requestIdleCallback" in window ? requestIdleCallback(() => res(), { timeout: 400 }) : setTimeout(res, 16)));
     const run = async () => {
       const w = window.innerWidth, h = window.innerHeight;
-      const entries = await Promise.all(
-        slides.map(async (s) => {
-          try {
-            return [s.id, measure(await load(s.src), w, h)] as const;
-          } catch {
-            return [s.id, { tom: "claro", faixa: false } as Tone] as const;
-          }
-        }),
-      );
-      if (alive) setTones(Object.fromEntries(entries));
+      // Uma imagem por vez, no tempo ocioso, para não bloquear a interação.
+      for (const [i, s] of slides.entries()) {
+        await idle();
+        if (!alive) return;
+        let tone: Tone = { tom: "claro", faixa: false };
+        try {
+          tone = measure(await load(s.src), w, h);
+        } catch {}
+        const el = sections.current[i];
+        if (!alive || !el) continue;
+        el.dataset.tom = tone.tom;
+        el.toggleAttribute("data-faixa", tone.faixa);
+      }
     };
     run();
     const onResize = () => {
@@ -219,7 +234,19 @@ export function Sala({
     };
   }, [go]);
 
+  // Prefetch só com intenção (toque, mouse, foco): o automático baixava e processava as rotas
+  // logo após o carregamento e travava o celular (tempo de bloqueio no Lighthouse).
+  const router = useRouter();
+  const intent = (href: string) => {
+    const go = () => router.prefetch(href);
+    return { prefetch: false as const, onPointerEnter: go, onTouchStart: go, onFocus: go };
+  };
   const current = slides[index];
+  // Só o slide atual e os vizinhos têm imagem/shader montados: os 8 ficam empilhados no mesmo lugar,
+  // então todos "aparecem" para o navegador e baixariam e ligariam o WebGL de uma vez.
+  // O anterior só fica montado depois de visitado (já está no cache): no início, o "anterior" do 1º é o
+  // último slide, e montá-lo ligaria um shader com duas fotos grandes antes de qualquer interação.
+  const near = (i: number) => i === index || ((warm || index > 0) && i === (index + 1) % slides.length) || (seen.has(i) && i === (index - 1 + slides.length) % slides.length);
   const copy = async () => {
     if (!current.prompt) return;
     try {
@@ -233,8 +260,8 @@ export function Sala({
     <div ref={root} className={className ? `sala ${className}` : "sala"} data-lenis-prevent aria-roledescription="carrossel" aria-label="AI Exploration">
       <style>{CSS}</style>
       {slides.map((s, i) => (
-        <section key={s.id} className="sala-slide" data-tom={tones[s.id]?.tom ?? "claro"} data-faixa={tones[s.id]?.faixa ? "" : undefined} aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
-          {s.shader ? (
+        <section key={s.id} ref={(el) => { sections.current[i] = el; }} className="sala-slide" aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
+          {!near(i) ? null : s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
           ) : (
             <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={90} />
@@ -260,8 +287,8 @@ export function Sala({
 
       <div className="sala-ui">
         <nav className="sala-back">
-          <span className="sala-mask"><Link className="sala-line" href={labels.backHref}>{labels.back}</Link></span>
-          <span className="sala-mask"><Link className="sala-line" href={labels.casesHref}>{labels.cases}</Link></span>
+          <span className="sala-mask"><Link className="sala-line" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
+          <span className="sala-mask"><Link className="sala-line" href={labels.casesHref} {...intent(labels.casesHref)}>{labels.cases}</Link></span>
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
         <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>
@@ -269,7 +296,7 @@ export function Sala({
           {current.prompt ? (
             <button type="button" onClick={copy}>{copied ? labels.copied : labels.copy}</button>
           ) : current.link ? (
-            <Link href={current.link.href}>{current.link.label} ↗</Link>
+            <Link href={current.link.href} {...intent(current.link.href)}>{current.link.label} ↗</Link>
           ) : null}
         </div>
         <p className="sala-count" aria-live="polite">
@@ -301,8 +328,8 @@ const CSS = `
 .sala-ui a,.sala-ui button{pointer-events:auto}
 .sala-mask{display:block;overflow:hidden}
 .sala-line{display:block}
-.sala-back{position:absolute;left:var(--pad);top:var(--pad);display:grid;gap:1px}
-.sala-back a{color:#f3f3f3;text-decoration:none;opacity:.8;transition:opacity 150ms ease-out}
+.sala-back{position:absolute;left:var(--pad);top:calc(var(--pad) - 6px);display:grid;gap:0}
+.sala-back a{display:flex;align-items:center;min-height:24px;color:#f3f3f3;text-decoration:none;opacity:.8;transition:opacity 150ms ease-out}
 @media (hover:hover){.sala-back a:hover{opacity:1}}
 .sala-intro{position:absolute;left:50%;top:var(--pad);width:min(420px,34vw);margin:0}
 .sala-kicker{position:absolute;left:var(--pad);bottom:var(--pad);margin:0;display:grid;gap:1px}

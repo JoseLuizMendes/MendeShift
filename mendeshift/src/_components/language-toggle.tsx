@@ -26,7 +26,8 @@ export function LanguageToggle() {
       type="button"
       className="portfolio-language"
       onClick={switchLanguage}
-      aria-label={t(targetLocale === "pt" ? "switch_to_portuguese" : "switch_to_english")}
+      // O nome acessível começa pelo texto visível (WCAG 2.5.3, "label in name").
+      aria-label={`${targetLocale.toUpperCase()} · ${t(targetLocale === "pt" ? "switch_to_portuguese" : "switch_to_english")}`}
     >
       {targetLocale.toUpperCase()}
     </button>

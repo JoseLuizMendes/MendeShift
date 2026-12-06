@@ -143,6 +143,8 @@
   pointer-events: none;
 }
 .shader-image[data-shader-ready] img { opacity: 0; }
+/* A troca de roupa só desenha a peça por cima: a foto de base continua visível. */
+.shader-image[data-shader-overlay][data-shader-ready] img { opacity: 1; }
 .shader-image[data-shader-ready] canvas { opacity: 1; }
 
 .shader-image.hero-shader { position: absolute; inset: 0; pointer-events: none; }
