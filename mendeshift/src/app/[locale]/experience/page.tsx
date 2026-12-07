@@ -353,15 +353,13 @@ export default async function ExperiencePage({ params }: Props) {
         {/* 06 Para onde vou — foto de ponta a ponta, texto no lado livre (foto nova: prompt em
             Life_Mode, MendeShift/12-Prompts-Fotos-Experience.md). */}
         <section className="tj-next relative flex min-h-[100svh] items-end overflow-hidden">
-          <div className="absolute inset-x-0 top-0 h-[58%] lg:inset-y-0 lg:left-[34%] lg:h-auto">
-            <Image
-              src="/portfolio/founder-footer.webp"
-              alt={d.next.portraitAlt}
-              fill
-              sizes="(max-aspect-ratio: 3840/2143) 180svh, (min-width: 1024px) 66vw, 120svh"
-              className="object-cover object-[52%_center] lg:object-[35%_center]"
-            />
-          </div>
+          <Image
+            src="/portfolio/founder-footer.webp"
+            alt={d.next.portraitAlt}
+            fill
+            sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
+            className="object-cover object-[55%_center] lg:object-right"
+          />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent lg:bg-gradient-to-r lg:via-background/40" aria-hidden="true" />
           <Container className="relative z-10 w-full pt-48 pb-16 lg:pb-24">
             <div className="max-w-xl">
