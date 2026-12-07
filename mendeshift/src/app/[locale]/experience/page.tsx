@@ -108,7 +108,7 @@ export default async function ExperiencePage({ params }: Props) {
       <main id="experience-page-top" className="tj app-shell relative min-h-screen">
         {/* Abertura — molde Production Portugal (About): foto em tela cheia com o parágrafo curto por cima
             (entra por "text wipe"); na rolagem, o painel claro sobe com o título gigante, as linhas se
-            juntam e as letras mostram a foto. Técnica medida: Life_Mode, MendeShift/refs/production-portugal.md */}
+            juntam e as letras mostram a foto. Técnica medida: Life_Mode, MendeShift/11-Ref-Production-Portugal.md */}
         <div className="tj-hero">
           <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
             <Image

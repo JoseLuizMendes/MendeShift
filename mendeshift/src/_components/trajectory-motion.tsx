@@ -5,7 +5,7 @@
  * renderizou: sem JS, ou com movimento reduzido, a página fica no estado final.
  *
  * Molde: Production Portugal (/about-us), técnica medida em
- * Life_Mode › MendeShift/refs/production-portugal.md.
+ * Life_Mode › MendeShift/11-Ref-Production-Portugal.md.
  * - Text wipe: um bloco da cor do texto varre cada linha e, ao recolher pelo outro
  *   lado, deixa o texto à mostra. Parágrafo da abertura ao carregar (da direita
  *   para a esquerda, stagger 0.035, 0,2 s + 0,25 s); títulos de seção ao entrar
