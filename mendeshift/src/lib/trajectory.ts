@@ -2,16 +2,22 @@
  * Conteúdo da página /experience (trajetória do fundador).
  * Fonte: currículo do Zeca no Drive (curriculo_jose_luiz_pt / _en, lidos em 2026-12-07).
  * O cliente da TOTVS não é nomeado (decisão do Zeca, 2026-12-07).
- * Chamados resolvidos: WomDesk, agente do Zeca, consulta de 2026-12-07 (63). O número cresce:
- * atualizar junto com o currículo.
+ * Regra do Zeca (2026-12-07): só resultado fechado, no formato problema → como → o que melhorou.
+ * Nada de número que cresce (chamados) nem métrica de detalhe (pedidos recuperados, etapas do funil).
  * Projetos: imagem, categoria e resumo vêm de lib/projects.ts; aqui só o destaque técnico
  * (currículo e repositórios no GitHub).
  */
 
-export type Stat = { value: number; prefix?: string; suffix?: string; label: string };
 export type Milestone = { year: string; title: string; detail: string };
-export type Case = { title: string; problem: string; action: string; result: string };
-export type System = { name: string; what: string; did: string; result: string; stat?: string };
+export type Result = { title: string; problem: string; how: string; result: string };
+export type System = {
+  name: string;
+  what: string;
+  did: string;
+  result: string;
+  /** Resultado em destaque (ex.: −40%) e o que ele mede. */
+  highlight?: { value: string; label: string };
+};
 
 export type TrajectoryData = {
   hero: {
@@ -30,11 +36,8 @@ export type TrajectoryData = {
     period: string;
     statement: string;
     context: string;
-    stats: Stat[];
-    casesLabel: string;
-    cases: Case[];
-    labels: { problem: string; action: string; result: string };
-    habits: { title: string; text: string }[];
+    labels: { problem: string; how: string; result: string };
+    results: Result[];
   };
   timeline: { eyebrow: string; title: string; items: Milestone[] };
   prodest: {
@@ -42,7 +45,6 @@ export type TrajectoryData = {
     title: string;
     period: string;
     statement: string;
-    stats: Stat[];
     systems: System[];
     labels: { did: string; result: string };
   };
@@ -52,7 +54,7 @@ export type TrajectoryData = {
     lead: string;
     items: { slug: string; detail: string }[];
     open: string;
-    self: { eyebrow: string; title: string; text: string; stats: { value: string; label: string }[] };
+    self: string;
   };
   stack: { eyebrow: string; title: string; groups: { label: string; items: string[] }[] };
   next: { eyebrow: string; title: string; text: string; portraitAlt: string };
@@ -79,65 +81,38 @@ const pt: TrajectoryData = {
     period: "Jun/2026 — hoje · Vila Velha, ES",
     statement: "Respondo pela conta de um cliente de grande porte em transportes e logística: do problema contado pelo time do cliente até a correção em produção.",
     context: "A plataforma web do cliente, a automação dos processos e a integração com o ERP Protheus. Minha frente principal é fertilizantes: cargas, pedidos e agendas, além dos painéis que a gestão usa para acompanhar a operação.",
-    stats: [
-      { value: 44, label: "pedidos recuperados (77 itens)" },
-      { value: 6, label: "etapas no funil de status (eram 4)" },
-    ],
-    casesLabel: "O que resolvi",
-    labels: { problem: "Problema", action: "O que fiz", result: "Resultado" },
-    cases: [
+    labels: { problem: "O problema", how: "Como resolvi", result: "O que melhorou" },
+    results: [
       {
-        title: "Pedidos × Protheus",
+        title: "Pedidos que sumiam",
         problem: "Pedido ligado só por contrato não entrava na plataforma, sem erro e sem log. O time só sabia quando o cliente reclamava.",
-        action: "Troquei a regra da consulta para cobrir os dois vínculos, orçamento e contrato.",
-        result: "44 pedidos (77 itens, cerca de 1,7% da base) voltaram. A divergência parou.",
+        how: "Rastreei a consulta da integração com o Protheus e troquei a regra para cobrir os dois vínculos, orçamento e contrato.",
+        result: "Os pedidos que faltavam voltaram e a divergência entre o ERP e a plataforma acabou.",
       },
       {
-        title: "Tela de Pedidos",
+        title: "Pedidos duplicados",
         problem: "A paginação da API repetia registros. Parecia pedido duplicado e virava chamado toda vez.",
-        action: "Corrigi a duplicação na origem.",
+        how: "Corrigi a duplicação na origem, na paginação da API, em vez de esconder o sintoma na tela.",
         result: "Nenhuma reincidência desde a correção.",
       },
       {
-        title: "Cargas",
-        problem: "Venda direta e varejo apareciam separadas. O time somava à mão para ver a operação real.",
-        action: "Unifiquei o fluxo das duas, separando só no faturamento.",
-        result: "Uma visão só da operação, na tela e no painel.",
-      },
-      {
-        title: "Agendas",
-        problem: "O operador não sabia quais veículos já tinham voltado sem conferir à mão ou ligar para o motorista.",
-        action: "Fiz a tela identificar sozinha o veículo disponível para uma nova rota.",
-        result: "A informação aparece na tela de Processar Agenda.",
-      },
-      {
-        title: "Roteirização",
-        problem: "O mapa saiu do ar por uma falha de cobrança na API do Google Maps. A logística ficou sem mapa.",
-        action: "Resolvi a cobrança e troquei a lista de endereços em texto por um pino por pedido.",
-        result: "Mapa de volta, agora com cada pedido no lugar.",
-      },
-      {
-        title: "Painéis",
+        title: "Painéis em que a gestão confia",
         problem: "O painel e a tela de Cargas mostravam números diferentes. A gestão não sabia em qual confiar.",
-        action: "Rastreei até a regra de soma, corrigi e troquei códigos de filial por nomes.",
-        result: "Números iguais, comparação por regional e evolução diária ano a ano.",
+        how: "Segui a diferença até a regra de soma, corrigi e troquei códigos de filial por nomes.",
+        result: "Painel e tela mostram o mesmo número, com comparação por regional e evolução diária ano a ano.",
       },
       {
-        title: "Da planilha para a plataforma",
-        problem: "A operação rodava 100% em planilha antes da plataforma.",
-        action: "Apoiei a migração mantendo a lógica de tela que o time já conhecia.",
-        result: "Controle de acesso por papel e por filial.",
+        title: "O mapa de volta",
+        problem: "O mapa da roteirização saiu do ar por uma falha de cobrança na API do Google Maps. A logística ficou sem mapa.",
+        how: "Resolvi a cobrança e troquei a lista de endereços em texto por um pino por pedido.",
+        result: "Mapa no ar de novo, agora com cada pedido no lugar.",
       },
       {
-        title: "Interface além do chamado",
-        problem: "Chamado pedia só a correção de uma regra.",
-        action: "Aproveitei para modernizar a tela: multisseleção, filtro de não faturados, funil de 4 para 6 etapas.",
+        title: "Telas que viraram referência",
+        problem: "O chamado pedia só a correção de uma regra.",
+        how: "Aproveitei a entrega para modernizar a tela: multisseleção, filtro de não faturados e um funil de status mais completo.",
         result: "A gestão e a coordenação do cliente citam essas telas como referência.",
       },
-    ],
-    habits: [
-      { title: "Publicação", text: "Publico pacotes do ERP (ADVPL) no horário de almoço dos operadores, com a TI de plantão. Nunca no fim do expediente nem na sexta à tarde." },
-      { title: "Incidentes", text: "Investigo incidentes em produção por log e consulta direta ao banco até a causa raiz, e entrego a correção, não só o diagnóstico." },
     ],
   },
   timeline: {
@@ -156,26 +131,21 @@ const pt: TrajectoryData = {
     title: "PRODEST — Analista de sistemas",
     period: "Out/2024 — Jun/2026 · Vitória, ES",
     statement: "Na agência de TI do Espírito Santo, trabalhei em cinco sistemas que atendem mais de 1 milhão de servidores e cidadãos.",
-    stats: [
-      { value: 95, suffix: " mil", label: "vínculos no SIARHES" },
-      { value: 40, prefix: "−", suffix: "%", label: "no prazo de entrega (15 → 9 dias)" },
-      { value: 100, suffix: "%", label: "dos repositórios com nota A no SonarQube" },
-    ],
-    labels: { did: "O que fiz", result: "Resultado" },
+    labels: { did: "Como resolvi", result: "O que melhorou" },
     systems: [
       {
         name: "SIARHES",
         what: "Gestão de pessoas do estado: mais de 95 mil vínculos de ativos, aposentados e pensionistas dos três poderes.",
         did: "Conduzi a descoberta e a análise de integrações: entrevistei as áreas envolvidas e mapeei sistemas antigos sem documentação. Desenhei o plano de modernização.",
         result: "O prazo de entrega do RAÍZES, o sistema sucessor, caiu de 15 para 9 dias. Santa Catarina adotou o plano como modelo.",
-        stat: "−40%",
+        highlight: { value: "−40%", label: "no prazo de entrega" },
       },
       {
         name: "Portal do Servidor",
         what: "O principal portal de autoatendimento dos servidores estaduais.",
         did: "Assumi a liderança técnica da governança de código e eliminei os problemas críticos apontados pela análise.",
         result: "De abaixo do padrão para nota A no SonarQube em todas as categorias, em 100% dos repositórios revisados.",
-        stat: "A",
+        highlight: { value: "Nota A", label: "em 100% dos repositórios revisados" },
       },
       {
         name: "Concursos",
@@ -208,16 +178,7 @@ const pt: TrajectoryData = {
       { slug: "bipday", detail: "App instalável para pessoas com TDAH, com notificações no celular, contas separadas por usuário e rotinas que se repetem." },
       { slug: "wedding-platform", detail: "Pagamentos reais pelo Mercado Pago, confirmação de presença e galeria em que os convidados enviam as fotos." },
     ],
-    self: {
-      eyebrow: "E este site",
-      title: "MendeShift",
-      text: "Medido com visitantes reais no Vercel Speed Insights. GSAP e Lenis no lugar de bibliotecas de rolagem prontas, para manter a página leve.",
-      stats: [
-        { value: "99/100", label: "Real Experience Score" },
-        { value: "8 ms", label: "até responder ao primeiro toque" },
-        { value: "0", label: "deslocamento de layout" },
-      ],
-    },
+    self: "E este site: 99/100 no Real Experience Score, 8 ms até responder ao primeiro toque e nenhum deslocamento de layout, medidos com visitantes reais no Vercel Speed Insights.",
   },
   stack: {
     eyebrow: "05 / Ferramentas",
@@ -260,65 +221,38 @@ const en: TrajectoryData = {
     period: "Jun 2026 — now · Vila Velha, Brazil",
     statement: "I own the account of a large transportation and logistics client: from the problem the client's team describes to the fix in production.",
     context: "The client's web platform, process automation and the integration with the Protheus ERP. My main front is fertilizers: loads, orders and schedules, plus the dashboards management uses to follow the operation.",
-    stats: [
-      { value: 44, label: "orders recovered (77 items)" },
-      { value: 6, label: "stages in the status funnel (was 4)" },
-    ],
-    casesLabel: "What I solved",
-    labels: { problem: "Problem", action: "What I did", result: "Result" },
-    cases: [
+    labels: { problem: "The problem", how: "How I solved it", result: "What improved" },
+    results: [
       {
-        title: "Orders × Protheus",
+        title: "Orders that vanished",
         problem: "Orders linked only by contract never reached the platform, with no error or log. The team found out when the client complained.",
-        action: "I changed the query rule to cover both links, quote and contract.",
-        result: "44 orders (77 items, about 1.7% of the base) came back. The mismatch stopped.",
+        how: "I traced the Protheus integration query and changed the rule to cover both links, quote and contract.",
+        result: "The missing orders came back and the mismatch between the ERP and the platform ended.",
       },
       {
-        title: "Orders screen",
+        title: "Duplicate orders",
         problem: "API pagination repeated records. It looked like duplicate orders and opened a ticket every time.",
-        action: "I fixed the duplication at the source.",
-        result: "It hasn't happened again.",
+        how: "I fixed the duplication at the source, in the API pagination, instead of hiding the symptom on screen.",
+        result: "It hasn't happened again since the fix.",
       },
       {
-        title: "Loads",
-        problem: "Direct and retail sales showed up apart. The team added them by hand to see the real operation.",
-        action: "I merged both flows, splitting them only at billing.",
-        result: "One view of the operation, on screen and on the dashboard.",
-      },
-      {
-        title: "Schedules",
-        problem: "Operators couldn't tell which vehicles were back without checking by hand or calling the driver.",
-        action: "The screen now flags vehicles available for a new route.",
-        result: "The answer is right on the Process Schedule screen.",
-      },
-      {
-        title: "Routing",
-        problem: "The map went down over a Google Maps API billing failure. Logistics had no map.",
-        action: "I fixed billing and replaced the text address list with one pin per order.",
-        result: "The map is back, with every order in place.",
-      },
-      {
-        title: "Dashboards",
+        title: "Dashboards management trusts",
         problem: "The dashboard and the Loads screen showed different numbers. Management didn't know which to trust.",
-        action: "I traced it to the aggregation rule, fixed it and swapped branch codes for names.",
-        result: "Matching numbers, regional comparison and daily year-over-year trends.",
+        how: "I followed the gap down to the aggregation rule, fixed it and swapped branch codes for names.",
+        result: "Dashboard and screen show the same number, with regional comparison and daily year-over-year trends.",
       },
       {
-        title: "From spreadsheet to platform",
-        problem: "The operation ran 100% on spreadsheets before the platform.",
-        action: "I supported the migration while keeping the screen logic the team already knew.",
-        result: "Role- and branch-based access control.",
+        title: "The map is back",
+        problem: "The routing map went down over a Google Maps API billing failure. Logistics had no map.",
+        how: "I fixed billing and replaced the text address list with one pin per order.",
+        result: "The map is live again, now with every order in place.",
       },
       {
-        title: "UI beyond the ticket",
-        problem: "A ticket asked only for a rule fix.",
-        action: "I also modernized the screen: multi-select, an unbilled filter, a funnel from 4 to 6 stages.",
-        result: "The client's management cites those screens as a reference.",
+        title: "Screens that became the reference",
+        problem: "The ticket asked only for a rule fix.",
+        how: "I used the delivery to modernize the screen: multi-select, an unbilled filter and a fuller status funnel.",
+        result: "The client's management and coordinators cite those screens as a reference.",
       },
-    ],
-    habits: [
-      { title: "Releases", text: "I ship ERP packages (ADVPL) at the operators' lunch break, with IT on call. Never at closing time or on a Friday afternoon." },
-      { title: "Incidents", text: "I investigate production incidents through logs and direct database queries down to the root cause, and deliver the fix, not just the diagnosis." },
     ],
   },
   timeline: {
@@ -337,26 +271,21 @@ const en: TrajectoryData = {
     title: "PRODEST — Systems analyst",
     period: "Oct 2024 — Jun 2026 · Vitória, Brazil",
     statement: "At Espírito Santo's state IT agency, I worked on five systems serving over 1 million public servants and citizens.",
-    stats: [
-      { value: 95, suffix: "k", label: "employment records in SIARHES" },
-      { value: 40, prefix: "−", suffix: "%", label: "delivery time (15 → 9 days)" },
-      { value: 100, suffix: "%", label: "of repositories at SonarQube grade A" },
-    ],
-    labels: { did: "What I did", result: "Result" },
+    labels: { did: "How I solved it", result: "What improved" },
     systems: [
       {
         name: "SIARHES",
         what: "The state HR system: over 95k records of active, retired and pensioner staff across the three branches.",
         did: "I led discovery and integration analysis, interviewing stakeholders and mapping undocumented legacy systems. I designed the modernization roadmap.",
         result: "Delivery time for RAÍZES, the successor system, fell from 15 to 9 days. Santa Catarina adopted the roadmap as its model.",
-        stat: "−40%",
+        highlight: { value: "−40%", label: "delivery time" },
       },
       {
         name: "Portal do Servidor",
         what: "The main self-service portal for state employees.",
         did: "I took technical lead of code governance and removed the critical issues flagged by analysis.",
         result: "From below standard to SonarQube grade A in every category, across 100% of reviewed repositories.",
-        stat: "A",
+        highlight: { value: "Grade A", label: "across 100% of reviewed repositories" },
       },
       {
         name: "Public exams",
@@ -389,16 +318,7 @@ const en: TrajectoryData = {
       { slug: "bipday", detail: "An installable app for people with ADHD, with phone notifications, per-user accounts and recurring routines." },
       { slug: "wedding-platform", detail: "Real payments through Mercado Pago, RSVP and a gallery where guests upload their photos." },
     ],
-    self: {
-      eyebrow: "And this site",
-      title: "MendeShift",
-      text: "Measured with real visitors on Vercel Speed Insights. GSAP and Lenis instead of ready-made scroll libraries, to keep the page light.",
-      stats: [
-        { value: "99/100", label: "Real Experience Score" },
-        { value: "8 ms", label: "to respond to the first tap" },
-        { value: "0", label: "layout shift" },
-      ],
-    },
+    self: "And this site: 99/100 Real Experience Score, 8 ms to respond to the first tap and zero layout shift, measured with real visitors on Vercel Speed Insights.",
   },
   stack: {
     eyebrow: "05 / Tools",

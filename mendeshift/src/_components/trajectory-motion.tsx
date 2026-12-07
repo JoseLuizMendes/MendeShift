@@ -2,17 +2,19 @@
 
 /**
  * Movimento da página /experience (trajetória). Só anima o que o servidor já
- * renderizou: sem JS, ou com movimento reduzido, a página fica no estado final.
+ * renderizou: sem JS, ou com movimento reduzido, a página fica no estado final
+ * (todas as linhas abertas, trilho vertical, título sem zoom).
  *
  * Molde: Production Portugal (/about-us), técnica medida em
  * Life_Mode › MendeShift/11-Ref-Production-Portugal.md.
  * - Text wipe: um bloco da cor do texto varre cada linha e, ao recolher pelo outro
- *   lado, deixa o texto à mostra. Parágrafo da abertura ao carregar (da direita
- *   para a esquerda, stagger 0.035, 0,2 s + 0,25 s); títulos de seção ao entrar
- *   na tela (stagger 0.08, 0,3 s + 0,5 s).
- * - Abertura (desktop): a foto fica presa; o painel claro sobe com o título
- *   gigante, as linhas começam afastadas 78 px e se juntam (1,1 s, power3.out).
- *   No celular, as linhas só sobem 30 px (stagger 0.08).
+ *   lado, deixa o texto à mostra (abertura: stagger 0.035, 0,2 s + 0,25 s; títulos:
+ *   stagger 0.08, 0,3 s + 0,5 s).
+ * - Abertura (desktop): a foto fica presa; o painel claro sobe com o título, as
+ *   linhas se juntam (1,1 s, power3.out). Depois o painel cobre a tela e a câmera
+ *   entra pelo "i" de MendeShift até a letra (cor do fundo) virar a seção 01.
+ * Ordem de criação = ordem na página: os pinos (abertura, TOTVS, linha do tempo)
+ * nascem juntos, de cima para baixo, para o ScrollTrigger medir certo.
  */
 
 import { useEffect } from "react";
@@ -53,6 +55,8 @@ function buildWipe(lines: Element[], o: Wipe) {
     .to(bars, { scaleX: 0, duration: o.reveal, ease: "power3.inOut", stagger: o.stagger }, o.fill);
 }
 
+const DESKTOP = "(min-width: 1024px)";
+
 export function TrajectoryMotion() {
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".tj");
@@ -62,89 +66,185 @@ export function TrajectoryMotion() {
       return;
     }
     root.classList.add("tj-js");
-    const cleanups: (() => void)[] = [() => root.classList.remove("tj-js")];
+    const splits: SplitText[] = [];
+    const mm = gsap.matchMedia();
+    const cleanups: (() => void)[] = [
+      () => root.classList.remove("tj-js"),
+      () => mm.revert(),
+      () => splits.forEach((s) => s.revert()),
+    ];
 
     // ---- Abertura
     const hero = root.querySelector<HTMLElement>(".tj-hero");
-    if (hero) {
-      const splits: SplitText[] = [];
-      const mm = gsap.matchMedia();
-      const ctx = gsap.context(() => {
-        const lead = hero.querySelector<HTMLElement>("[data-tj-wipe]");
-        if (lead) {
-          const split = SplitText.create(lead, { type: "lines", aria: "auto" });
-          splits.push(split);
-          buildWipe(split.lines, { stagger: 0.035, fill: 0.2, reveal: 0.25, rtl: true }).delay(0.3).play();
-        }
+    const photo = hero?.querySelector<HTMLElement>(".tj-hero-photo");
+    const panel = hero?.querySelector<HTMLElement>(".tj-hero-panel");
+    const band = hero?.querySelector<HTMLElement>(".tj-hero-band");
+    const title = hero?.querySelector<HTMLElement>(".tj-hero-title");
+    const portal = hero?.querySelector<HTMLElement>(".tj-portal");
+    const leadBox = hero?.querySelector<HTMLElement>(".tj-hero-lead");
+    const lines = hero ? gsap.utils.toArray<HTMLElement>(".tj-hero-line", hero) : [];
 
-        const photo = hero.querySelector<HTMLElement>(".tj-hero-photo");
-        const panel = hero.querySelector<HTMLElement>(".tj-hero-panel");
-        const leadBox = hero.querySelector<HTMLElement>(".tj-hero-lead");
-        const lines = gsap.utils.toArray<HTMLElement>(".tj-hero-line", hero);
-
-        mm.add("(min-width: 1024px)", () => {
-          if (!photo || !panel) return;
-          // O painel passa a morar dentro da cena presa, colado na base da foto.
-          gsap.set(hero, { position: "relative", height: () => photo.offsetHeight, overflow: "hidden" });
-          gsap.set(panel, { position: "absolute", left: 0, right: 0, bottom: 0, yPercent: 100 });
-          gsap.set(lines, { y: (i) => -(lines.length - i) * 78 });
-          gsap
-            .timeline({
-              defaults: { ease: "none" },
-              scrollTrigger: { trigger: hero, start: "top top", end: "+=110%", pin: true, scrub: true, invalidateOnRefresh: true },
-            })
-            .to(leadBox, { y: () => -photo.offsetHeight * 0.35, opacity: 0, duration: 0.6 }, 0.04)
-            .to(panel, { yPercent: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-            .to(lines, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-            .to({}, { duration: 0.3 });
-        });
-
-        mm.add("(max-width: 1023px)", () => {
-          gsap.from(lines, {
-            y: 30,
-            opacity: 0,
-            duration: 0.8,
-            stagger: 0.08,
-            ease: "power3.out",
-            scrollTrigger: { trigger: panel, start: "top 85%", once: true },
-          });
-        });
-      }, hero);
-      cleanups.push(() => {
-        mm.revert();
-        ctx.revert();
-        splits.forEach((s) => s.revert());
-      });
+    const lead = hero?.querySelector<HTMLElement>("[data-tj-wipe]");
+    if (lead) {
+      const split = SplitText.create(lead, { type: "lines", aria: "auto" });
+      splits.push(split);
+      buildWipe(split.lines, { stagger: 0.035, fill: 0.2, reveal: 0.25, rtl: true }).delay(0.3).play();
     }
 
-    // ---- Seções
+    // ---- TOTVS: linhas que abrem uma de cada vez
+    const results = root.querySelector<HTMLElement>("[data-tj-results]");
+    const rows = results ? gsap.utils.toArray<HTMLElement>("[data-tj-result]", results) : [];
+    const bodies = rows.flatMap((r) => {
+      const b = r.querySelector<HTMLElement>("[data-tj-body]");
+      return b ? [b] : [];
+    });
+
+    // ---- Linha do tempo
+    const tl = root.querySelector<HTMLElement>(".tj-tl");
+    const track = tl?.querySelector<HTMLElement>(".tj-tl-track");
+
+    mm.add(DESKTOP, () => {
+      if (hero && photo && panel && band && title && leadBox) {
+        const H = () => photo.offsetHeight;
+        const B = () => band.offsetHeight;
+        // O painel ocupa a cena inteira, com o título no pé; o recorte mostra só a faixa do título.
+        gsap.set(hero, { position: "relative", overflow: "hidden" });
+        gsap.set(panel, {
+          position: "absolute",
+          inset: 0,
+          zIndex: 20,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "flex-end",
+        });
+        gsap.set(lines, { y: (i) => -(lines.length - i) * 78 });
+
+        // Origem do zoom: centro do traço do "i" (offsets não sofrem com transform).
+        const line = portal?.parentElement;
+        const origin = () =>
+          portal && line
+            ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.6}px`
+            : "50% 50%";
+        // Escala para o traço (≈ 40% da largura da letra) cobrir a tela com folga.
+        const zoom = () =>
+          portal ? (5 * Math.max(window.innerWidth, window.innerHeight)) / (portal.offsetWidth * 0.4) : 1;
+
+        gsap
+          .timeline({
+            defaults: { ease: "none" },
+            scrollTrigger: { trigger: hero, start: "top top", end: "+=240%", pin: true, scrub: true, invalidateOnRefresh: true },
+          })
+          .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
+          .fromTo(
+            panel,
+            { clipPath: () => `inset(${H()}px 0px 0px 0px)` },
+            { clipPath: () => `inset(${H() - B()}px 0px 0px 0px)`, duration: 1.1, ease: "power3.out" },
+            0.12,
+          )
+          .fromTo(band, { y: () => B() * 0.5 }, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
+          .to(lines, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
+          .to({}, { duration: 0.35 })
+          .to(panel, { clipPath: "inset(0px 0px 0px 0px)", duration: 0.8, ease: "power2.inOut" })
+          .fromTo(
+            title,
+            { scale: 1, transformOrigin: origin },
+            { scale: zoom, transformOrigin: origin, duration: 1.7, ease: "power4.in", force3D: false },
+            "<0.15",
+          )
+          .to({}, { duration: 0.12 });
+      }
+
+      if (results && rows.length > 1 && bodies.length === rows.length && window.innerHeight >= 680) {
+        // Todas as linhas abrem com a mesma altura: o bloco preso não muda de tamanho.
+        const open = () => Math.max(...bodies.map((b) => b.scrollHeight));
+        results.classList.add("is-live");
+        gsap.set(bodies, { height: (i) => (i === 0 ? open() : 0) });
+        const starts: number[] = [0];
+        const acc = gsap.timeline({
+          defaults: { ease: "power2.inOut", duration: 1 },
+          scrollTrigger: {
+            trigger: results,
+            start: "center center",
+            end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
+            pin: true,
+            scrub: 0.4,
+            invalidateOnRefresh: true,
+            onUpdate: () => {
+              const t = acc.time();
+              let k = 0;
+              starts.forEach((s, i) => {
+                if (t >= s) k = i;
+              });
+              rows.forEach((r, i) => r.classList.toggle("is-on", i === k));
+            },
+          },
+        });
+        acc.to({}, { duration: 0.4 });
+        for (let i = 1; i < rows.length; i++) {
+          starts.push(acc.duration() + 0.5);
+          acc.to(bodies[i - 1], { height: 0 }).to(bodies[i], { height: open }, "<").to({}, { duration: 0.6 });
+        }
+        rows[0].classList.add("is-on");
+        return () => {
+          results.classList.remove("is-live");
+          rows.forEach((r) => r.classList.remove("is-on"));
+        };
+      }
+    });
+
+    // Trilho horizontal: depois dos pinos de cima, na ordem da página.
+    mm.add(DESKTOP, () => {
+      if (!tl || !track) return;
+      const box = track.parentElement;
+      if (!box) return;
+      const dist = () => {
+        const cs = getComputedStyle(box);
+        const inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        return Math.max(0, track.scrollWidth - inner);
+      };
+      gsap.to(track, {
+        x: () => -dist(),
+        ease: "none",
+        scrollTrigger: { trigger: tl, start: "top top", end: () => `+=${dist()}`, pin: true, scrub: true, invalidateOnRefresh: true },
+      });
+    });
+
+    mm.add("(max-width: 1023px)", () => {
+      if (!panel) return;
+      gsap.from(lines, {
+        y: 30,
+        opacity: 0,
+        duration: 0.8,
+        stagger: 0.08,
+        ease: "power3.out",
+        scrollTrigger: { trigger: panel, start: "top 85%", once: true },
+      });
+    });
+
+    // ---- PRODEST: o índice preso acende o sistema em leitura
+    const links = gsap.utils.toArray<HTMLElement>("[data-tj-sys-link]", root);
+    gsap.utils.toArray<HTMLElement>("[data-tj-sys]", root).forEach((sys, i) => {
+      const st = ScrollTrigger.create({
+        trigger: sys,
+        start: "top center",
+        end: "bottom center",
+        onToggle: (self) => links[i]?.classList.toggle("is-on", self.isActive),
+      });
+      cleanups.push(() => st.kill());
+    });
+
+    // ---- Entradas por seção (títulos e blocos), criadas quando a seção chega perto
     const sections = Array.from(root.querySelectorAll<HTMLElement>(":scope > section"));
     for (const section of sections) {
       cleanups.push(
         whenNear(section, () => {
-          const splits: SplitText[] = [];
+          const local: SplitText[] = [];
           const ctx = gsap.context(() => {
             section.querySelectorAll<HTMLElement>("[data-tj-lines]").forEach((el) => {
               const split = SplitText.create(el, { type: "lines", aria: "auto" });
-              splits.push(split);
-              const tl = buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 });
-              ScrollTrigger.create({ trigger: el, start: "top 85%", once: true, onEnter: () => tl.play() });
-            });
-
-            section.querySelectorAll<HTMLElement>("[data-tj-count]").forEach((el) => {
-              const end = Number(el.dataset.tjCount);
-              const fmt = new Intl.NumberFormat(el.dataset.tjLocale === "pt" ? "pt-BR" : "en-US");
-              const state = { v: 0 };
-              el.textContent = fmt.format(0);
-              gsap.to(state, {
-                v: end,
-                duration: 1.6,
-                ease: "power2.out",
-                onUpdate: () => {
-                  el.textContent = fmt.format(Math.round(state.v));
-                },
-                scrollTrigger: { trigger: el, start: "top 92%", once: true },
-              });
+              local.push(split);
+              const wipe = buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 });
+              ScrollTrigger.create({ trigger: el, start: "top 85%", once: true, onEnter: () => wipe.play() });
             });
 
             const rise = section.querySelectorAll<HTMLElement>("[data-tj-rise]");
@@ -157,25 +257,16 @@ export function TrajectoryMotion() {
                   gsap.to(els, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.07 }),
               });
             }
-
-            section.querySelectorAll<HTMLElement>("[data-tj-mile]").forEach((mile) => {
-              ScrollTrigger.create({
-                trigger: mile,
-                start: "top 80%",
-                onEnter: () => mile.classList.add("is-on"),
-                onLeaveBack: () => mile.classList.remove("is-on"),
-              });
-            });
           }, section);
           return () => {
             ctx.revert();
-            splits.forEach((s) => s.revert());
+            local.forEach((s) => s.revert());
           };
         }),
       );
     }
 
-    return () => cleanups.forEach((c) => c());
+    return () => cleanups.reverse().forEach((c) => c());
   }, []);
 
   return null;
