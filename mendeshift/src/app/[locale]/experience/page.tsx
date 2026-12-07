@@ -127,7 +127,7 @@ export default async function ExperiencePage({ params }: Props) {
         <div className="tj-hero">
           <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
             <Image
-              src="/portfolio/founder-portrait.webp"
+              src="/portfolio/founder-desk.webp"
               alt={d.hero.portraitAlt}
               fill
               sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
