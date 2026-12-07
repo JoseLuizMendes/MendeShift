@@ -127,10 +127,10 @@ export default async function ExperiencePage({ params }: Props) {
         <div className="tj-hero">
           <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
             <Image
-              src="/portfolio/founder-desk.webp"
+              src="/portfolio/founder-portrait.webp"
               alt={d.hero.portraitAlt}
               fill
-              sizes="100vw"
+              sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
               className="tj-hero-img object-cover object-[70%_30%] lg:object-[85%_35%]"
               preload
               fetchPriority="high"
@@ -357,7 +357,7 @@ export default async function ExperiencePage({ params }: Props) {
             src="/portfolio/founder-profile.webp"
             alt={d.next.portraitAlt}
             fill
-            sizes="100vw"
+            sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
             className="object-cover object-[70%_center]"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent lg:bg-gradient-to-r lg:via-background/40" aria-hidden="true" />
