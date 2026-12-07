@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { getServerTranslations } from "@/i18n/server";
 
 import { getProjectsByLocale } from "@/lib/projects";
@@ -94,6 +94,8 @@ function StatRow({ stats, locale }: { stats: Stat[]; locale: string }) {
 export default async function ExperiencePage({ params }: Props) {
   const { locale } = await params;
   const d = getTrajectory(locale);
+  // Recheio das letras do título: a mesma foto, servida pelo otimizador do Next.
+  const heroFill = getImageProps({ src: "/portfolio/founder-desk.webp", alt: "", width: 1920, height: 1072, quality: 75 }).props.src;
   const all = getProjectsByLocale(locale);
   const projects = d.projects.items.flatMap((item) => {
     const p = all.find((x) => x.slug === item.slug);
@@ -104,49 +106,45 @@ export default async function ExperiencePage({ params }: Props) {
     <>
       <div className="noise-overlay" aria-hidden="true" />
       <main id="experience-page-top" className="tj app-shell relative min-h-screen">
-        {/* Abertura — molde Production Portugal (About): a foto é o cenário, o texto vive sobre o fundo escuro dela */}
-        <section className="relative overflow-hidden border-b border-border/30 lg:min-h-[100svh]">
-          <div className="relative aspect-[16/10] w-full overflow-hidden lg:absolute lg:inset-0 lg:aspect-auto">
-            {/* 2000×1116 (16:9): na tela cheia cobre pela largura; renderiza até 100vw */}
+        {/* Abertura — molde Production Portugal (About): foto em tela cheia com o parágrafo curto por cima
+            (entra por "text wipe"); na rolagem, o painel claro sobe com o título gigante, as linhas se
+            juntam e as letras mostram a foto. Técnica medida: Life_Mode, MendeShift/refs/production-portugal.md */}
+        <div className="tj-hero">
+          <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
             <Image
               src="/portfolio/founder-desk.webp"
               alt={d.hero.portraitAlt}
               fill
               sizes="100vw"
-              className="tj-hero-img object-cover object-[72%_30%] lg:object-[85%_35%]"
+              className="tj-hero-img object-cover object-[70%_30%] lg:object-[85%_35%]"
               preload
               fetchPriority="high"
             />
-          </div>
-          <Container className="relative z-10 flex flex-col lg:min-h-[100svh]">
-            <div className="pt-10 pb-12 lg:max-w-[44%] lg:flex-1 lg:pt-36 xl:max-w-[40%]">
-              <Eyebrow>{d.hero.eyebrow}</Eyebrow>
-              <h1 className="portfolio-display mt-4">{d.hero.title}</h1>
-              <p className="mt-6 max-w-md font-mono text-sm leading-relaxed text-muted-foreground">{d.hero.lead}</p>
-              <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-                <Button href="/contato" variant="primary" className="w-full justify-center sm:w-auto">
-                  {d.actions.contact}
-                </Button>
-                <a
-                  href="#projetos"
-                  className="group inline-flex items-center justify-center gap-2 py-3 font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
-                >
-                  {d.actions.projects}
-                  <ArrowDown aria-hidden="true" className="size-4 transition-transform group-hover:translate-y-0.5 motion-reduce:transition-none" />
-                </a>
+            <Container className="relative z-10 flex h-full flex-col justify-end pb-8 lg:justify-center lg:pb-0">
+              <div className="tj-hero-lead max-w-sm lg:max-w-md">
+                <Eyebrow>{d.hero.eyebrow}</Eyebrow>
+                <p className="mt-4 text-base leading-snug sm:text-lg" data-tj-wipe>
+                  {d.hero.lead}
+                </p>
               </div>
-            </div>
-            {/* Faixa de fatos na base — molde Fragment (About, rodapé da abertura) */}
-            <dl className="grid grid-cols-3 gap-4 border-t border-foreground/15 py-6">
-              {d.hero.facts.map((f) => (
-                <div key={f.label}>
-                  <dt className="font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground">{f.label}</dt>
-                  <dd className="mt-2 font-mono text-xs">{f.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </Container>
-        </section>
+            </Container>
+            <Container className="absolute inset-x-0 bottom-0 z-10 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
+              <span>{d.hero.scroll}</span>
+              <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
+            </Container>
+          </section>
+          <section className="tj-hero-panel relative overflow-hidden bg-foreground text-background">
+            <Container className="py-10 lg:py-14">
+              <h1 className="tj-hero-title font-display uppercase leading-[0.86] tracking-tight lg:text-right" style={{ backgroundImage: `url(${heroFill})` }}>
+                {d.hero.titleLines.map((line) => (
+                  <span key={line} className="tj-hero-line block">
+                    {line}
+                  </span>
+                ))}
+              </h1>
+            </Container>
+          </section>
+        </div>
 
         {/* 01 Agora — TOTVS. Molde Fragment (About › About me / Why me) */}
         <section className="border-b border-border/30 py-24 md:py-32">

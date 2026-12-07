@@ -20,6 +20,9 @@ export type TrajectoryData = {
     lead: string;
     portraitAlt: string;
     facts: { label: string; value: string }[];
+    /** Título gigante, já quebrado em linhas (a animação move linha a linha). */
+    titleLines: string[];
+    scroll: string;
   };
   now: {
     eyebrow: string;
@@ -67,6 +70,8 @@ const pt: TrajectoryData = {
       { label: "Base", value: "Vitória, ES" },
       { label: "Desde", value: "2024" },
     ],
+    titleLines: ["José Luiz Mendes,", "engenheiro de software", "e fundador do MendeShift"],
+    scroll: "Role",
   },
   now: {
     eyebrow: "01 / Agora",
@@ -75,7 +80,6 @@ const pt: TrajectoryData = {
     statement: "Respondo pela conta de um cliente de grande porte em transportes e logística: do problema contado pelo time do cliente até a correção em produção.",
     context: "A plataforma web do cliente, a automação dos processos e a integração com o ERP Protheus. Minha frente principal é fertilizantes: cargas, pedidos e agendas, além dos painéis que a gestão usa para acompanhar a operação.",
     stats: [
-      { value: 63, label: "chamados resolvidos" },
       { value: 44, label: "pedidos recuperados (77 itens)" },
       { value: 6, label: "etapas no funil de status (eram 4)" },
     ],
@@ -247,6 +251,8 @@ const en: TrajectoryData = {
       { label: "Based in", value: "Vitória, Brazil" },
       { label: "Since", value: "2024" },
     ],
+    titleLines: ["José Luiz Mendes,", "software engineer", "and founder of MendeShift"],
+    scroll: "Scroll",
   },
   now: {
     eyebrow: "01 / Now",
@@ -255,7 +261,6 @@ const en: TrajectoryData = {
     statement: "I own the account of a large transportation and logistics client: from the problem the client's team describes to the fix in production.",
     context: "The client's web platform, process automation and the integration with the Protheus ERP. My main front is fertilizers: loads, orders and schedules, plus the dashboards management uses to follow the operation.",
     stats: [
-      { value: 63, label: "tickets resolved" },
       { value: 44, label: "orders recovered (77 items)" },
       { value: 6, label: "stages in the status funnel (was 4)" },
     ],

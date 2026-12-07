@@ -505,6 +505,23 @@ body {
 }
 
 /* Trajetória (/experience) — movimento em trajectory-motion.tsx */
+/* Header transparente por cima da foto só nesta página (a foto é o cenário). */
+body:has(.tj-hero) .portfolio-header {
+  position: absolute; inset-inline: 0; top: 0; background: transparent; border-color: transparent;
+}
+.tj-hero-title {
+  font-size: clamp(2rem, 9.4vw, 15rem);
+  padding-top: .14em; /* o acento do É sobe acima da linha: o recheio precisa cobrir */
+  background-size: cover; background-position: 75% 30%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+/* Text wipe (molde Production Portugal): bloco da cor do texto varre a linha e revela o texto. */
+.tj-wipe-line { position: relative; display: block; width: fit-content; max-width: 100%; }
+.tj-wipe-text { position: relative; z-index: 1; display: inline-block; }
+.tj-wipe-bar {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: currentColor; transform: scaleX(0); transform-origin: left center;
+}
 @media (prefers-reduced-motion: no-preference) {
   /* A foto da abertura assenta devagar. Só escala, nunca opacidade: entra no LCP no 1º quadro. */
   .tj-hero-img { animation: tj-settle 2.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
