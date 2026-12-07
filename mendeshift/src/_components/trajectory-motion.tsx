@@ -10,9 +10,9 @@
  * - Text wipe: um bloco da cor do texto varre cada linha e, ao recolher pelo outro
  *   lado, deixa o texto à mostra (abertura: stagger 0.035, 0,2 s + 0,25 s; títulos:
  *   stagger 0.08, 0,3 s + 0,5 s).
- * - Abertura (desktop): a foto fica presa; o painel claro sobe com o título, as
- *   linhas se juntam (1,1 s, power3.out). Depois o painel cobre a tela e a câmera
- *   entra pelo "i" de MendeShift até a letra (cor do fundo) virar a seção 01.
+ * - Abertura: título branco sobre a foto; as linhas chegam se juntando (1,1 s,
+ *   power3.out). Desktop: a abertura fica presa, a câmera entra pelo vão do "O" e
+ *   a foto some, revelando a seção 01 que já está atrás (sem tela vazia).
  * Ordem de criação = ordem na página: os pinos (abertura, TOTVS, linha do tempo)
  * nascem juntos, de cima para baixo, para o ScrollTrigger medir certo.
  */
@@ -77,18 +77,22 @@ export function TrajectoryMotion() {
     // ---- Abertura
     const hero = root.querySelector<HTMLElement>(".tj-hero");
     const photo = hero?.querySelector<HTMLElement>(".tj-hero-photo");
-    const panel = hero?.querySelector<HTMLElement>(".tj-hero-panel");
-    const band = hero?.querySelector<HTMLElement>(".tj-hero-band");
+    const media = hero?.querySelector<HTMLElement>(".tj-hero-media");
     const title = hero?.querySelector<HTMLElement>(".tj-hero-title");
     const portal = hero?.querySelector<HTMLElement>(".tj-portal");
     const leadBox = hero?.querySelector<HTMLElement>(".tj-hero-lead");
     const lines = hero ? gsap.utils.toArray<HTMLElement>(".tj-hero-line", hero) : [];
+    const firstSection = hero?.nextElementSibling as HTMLElement | null;
 
     const lead = hero?.querySelector<HTMLElement>("[data-tj-wipe]");
     if (lead) {
       const split = SplitText.create(lead, { type: "lines", aria: "auto" });
       splits.push(split);
       buildWipe(split.lines, { stagger: 0.035, fill: 0.2, reveal: 0.25, rtl: true }).delay(0.3).play();
+    }
+    // Título: as linhas chegam afastadas e se juntam (Production Portugal, 1,1 s, power3.out).
+    if (lines.length) {
+      gsap.from(lines, { y: (i) => -(lines.length - i) * 60, duration: 1.1, ease: "power3.out", delay: 0.15 });
     }
 
     // ---- TOTVS: linhas que abrem uma de cada vez
@@ -104,54 +108,36 @@ export function TrajectoryMotion() {
     const track = tl?.querySelector<HTMLElement>(".tj-tl-track");
 
     mm.add(DESKTOP, () => {
-      if (hero && photo && panel && band && title && leadBox) {
+      if (hero && photo && media && title && leadBox && firstSection) {
         const H = () => photo.offsetHeight;
-        const B = () => band.offsetHeight;
-        // O painel ocupa a cena inteira, com o título no pé; o recorte mostra só a faixa do título.
-        gsap.set(hero, { position: "relative", overflow: "hidden" });
-        gsap.set(panel, {
-          position: "absolute",
-          inset: 0,
-          zIndex: 20,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-end",
-        });
-        gsap.set(lines, { y: (i) => -(lines.length - i) * 78 });
+        // A seção 01 sobe para trás da abertura presa: quando a câmera atravessa o "O" e a foto some,
+        // o conteúdo já está ali (sem tela vazia entre a letra e a seção).
+        gsap.set(hero, { position: "relative", zIndex: 10 });
+        gsap.set(firstSection, { position: "relative", zIndex: 0, marginTop: () => -H() });
 
-        // Origem do zoom: centro do traço do "i" (offsets não sofrem com transform).
+        // Origem do zoom: centro do vão do "O" (offsets não sofrem com transform).
         const line = portal?.parentElement;
         const origin = () =>
           portal && line
-            ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.6}px`
+            ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.55}px`
             : "50% 50%";
-        // Escala para o traço (≈ 40% da largura da letra) cobrir a tela com folga.
+        // Escala para o vão (≈ 40% da largura da letra) passar das bordas da tela.
         const zoom = () =>
-          portal ? (5 * Math.max(window.innerWidth, window.innerHeight)) / (portal.offsetWidth * 0.4) : 1;
+          portal ? (2.4 * Math.max(window.innerWidth, window.innerHeight)) / (portal.offsetWidth * 0.4) : 1;
 
         gsap
           .timeline({
             defaults: { ease: "none" },
-            scrollTrigger: { trigger: hero, start: "top top", end: "+=240%", pin: true, scrub: true, invalidateOnRefresh: true },
+            scrollTrigger: { trigger: hero, start: "top top", end: "+=130%", pin: true, scrub: true, invalidateOnRefresh: true },
           })
-          .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
-          .fromTo(
-            panel,
-            { clipPath: () => `inset(${H()}px 0px 0px 0px)` },
-            { clipPath: () => `inset(${H() - B()}px 0px 0px 0px)`, duration: 1.1, ease: "power3.out" },
-            0.12,
-          )
-          .fromTo(band, { y: () => B() * 0.5 }, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-          .to(lines, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-          .to({}, { duration: 0.35 })
-          .to(panel, { clipPath: "inset(0px 0px 0px 0px)", duration: 0.8, ease: "power2.inOut" })
+          .to(leadBox, { y: -40, opacity: 0, duration: 0.25 }, 0)
           .fromTo(
             title,
             { scale: 1, transformOrigin: origin },
-            { scale: zoom, transformOrigin: origin, duration: 1.7, ease: "power4.in", force3D: false },
-            "<0.15",
+            { scale: zoom, transformOrigin: origin, duration: 1, ease: "power3.in", force3D: false },
+            0.05,
           )
-          .to({}, { duration: 0.12 });
+          .to(media, { opacity: 0, duration: 0.5 }, 0.4);
       }
 
       if (results && rows.length > 1 && bodies.length === rows.length && window.innerHeight >= 680) {
@@ -209,18 +195,6 @@ export function TrajectoryMotion() {
       });
     });
 
-    mm.add("(max-width: 1023px)", () => {
-      if (!panel) return;
-      gsap.from(lines, {
-        y: 30,
-        opacity: 0,
-        duration: 0.8,
-        stagger: 0.08,
-        ease: "power3.out",
-        scrollTrigger: { trigger: panel, start: "top 85%", once: true },
-      });
-    });
-
     // ---- PRODEST: o índice preso acende o sistema em leitura
     const links = gsap.utils.toArray<HTMLElement>("[data-tj-sys-link]", root);
     gsap.utils.toArray<HTMLElement>("[data-tj-sys]", root).forEach((sys, i) => {
@@ -231,6 +205,28 @@ export function TrajectoryMotion() {
         onToggle: (self) => links[i]?.classList.toggle("is-on", self.isActive),
       });
       cleanups.push(() => st.kill());
+    });
+
+    // ---- Ferramentas: o nome da área desliza com a rolagem; as tecnologias entram em sequência
+    gsap.utils.toArray<HTMLElement>("[data-tj-stack]", root).forEach((row) => {
+      const label = row.querySelector<HTMLElement>("[data-tj-drift]");
+      const dir = Number(label?.dataset.tjDrift ?? 1);
+      if (label) {
+        gsap.fromTo(
+          label,
+          { xPercent: -8 * dir },
+          { xPercent: 8 * dir, ease: "none", scrollTrigger: { trigger: row, start: "top bottom", end: "bottom top", scrub: true } },
+        );
+      }
+      const chips = row.querySelectorAll<HTMLElement>("[data-tj-chip]");
+      gsap.from(chips, {
+        y: 18,
+        opacity: 0,
+        duration: 0.6,
+        ease: "power3.out",
+        stagger: 0.05,
+        scrollTrigger: { trigger: row, start: "top 85%", once: true },
+      });
     });
 
     // ---- Entradas por seção (títulos e blocos), criadas quando a seção chega perto

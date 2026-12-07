@@ -8,7 +8,7 @@
  * (currículo e repositórios no GitHub).
  */
 
-export type Milestone = { year: string; title: string; detail: string };
+export type Milestone = { year: string; title: string; detail: string; notes?: string[] };
 export type Result = { title: string; problem: string; how: string; result: string };
 export type System = {
   name: string;
@@ -119,11 +119,26 @@ const pt: TrajectoryData = {
     eyebrow: "02 / Linha do tempo",
     title: "Do primeiro lugar ao estúdio",
     items: [
-      { year: "2021", title: "Ensino médio", detail: "1º lugar no ES e 17º no Brasil, no Colégio Sagrado Coração de Maria." },
-      { year: "2024", title: "PRODEST e FAESA", detail: "Analista de sistemas no Governo do ES e início de Ciência da Computação." },
-      { year: "2025", title: "Pré-mestrado em IA", detail: "Pré-mestrado internacional em Inteligência Artificial pela Faculdade Hub." },
-      { year: "2026", title: "TOTVS", detail: "Integrações e APIs em produção. Certificações da Vercel (Next.js), do Google (cibersegurança) e da TOTVS (LGPD)." },
-      { year: "2026", title: "MendeShift", detail: "O estúdio: sites e sistemas web de ponta a ponta, do esboço ao lançamento." },
+      { year: "2023", title: "Ensino médio", detail: "1º lugar no ES e 17º no Brasil, no Colégio Sagrado Coração de Maria." },
+      {
+        year: "2024",
+        title: "PRODEST e FAESA",
+        detail: "Analista de sistemas no Governo do ES e início de Ciência da Computação na FAESA.",
+        notes: ["Lógica de Programação — USP", "Engenharia de Prompts"],
+      },
+      {
+        year: "2025",
+        title: "Pré-mestrado em IA",
+        detail: "Pré-mestrado internacional em Inteligência Artificial pela Faculdade Hub.",
+        notes: ["PMI — IA para Negócios"],
+      },
+      {
+        year: "2026",
+        title: "TOTVS",
+        detail: "Integrações e APIs em produção para um cliente de logística.",
+        notes: ["LGPD — TOTVS", "Cibersegurança — Google", "Next.js App Router Fundamentals — Vercel"],
+      },
+      { year: "2026", title: "MendeShift", detail: "Fundei o estúdio: sites e sistemas web de ponta a ponta, do esboço ao lançamento." },
     ],
   },
   prodest: {
@@ -259,11 +274,26 @@ const en: TrajectoryData = {
     eyebrow: "02 / Timeline",
     title: "From first place to the studio",
     items: [
-      { year: "2021", title: "High school", detail: "1st place in Espírito Santo and 17th in Brazil, at Colégio Sagrado Coração de Maria." },
-      { year: "2024", title: "PRODEST and FAESA", detail: "Systems analyst for the Espírito Santo government and the start of a Computer Science degree." },
-      { year: "2025", title: "AI pre-master's", detail: "International pre-master's in Artificial Intelligence at Faculdade Hub." },
-      { year: "2026", title: "TOTVS", detail: "Integrations and APIs in production. Certified by Vercel (Next.js), Google (cybersecurity) and TOTVS (LGPD)." },
-      { year: "2026", title: "MendeShift", detail: "The studio: websites and web systems end to end, from first sketch to launch." },
+      { year: "2023", title: "High school", detail: "1st place in Espírito Santo and 17th in Brazil, at Colégio Sagrado Coração de Maria." },
+      {
+        year: "2024",
+        title: "PRODEST and FAESA",
+        detail: "Systems analyst for the Espírito Santo government and the start of a Computer Science degree at FAESA.",
+        notes: ["Programming Logic — USP", "Prompt Engineering"],
+      },
+      {
+        year: "2025",
+        title: "AI pre-master's",
+        detail: "International pre-master's in Artificial Intelligence at Faculdade Hub.",
+        notes: ["PMI — AI for Business"],
+      },
+      {
+        year: "2026",
+        title: "TOTVS",
+        detail: "Integrations and APIs in production for a logistics client.",
+        notes: ["LGPD — TOTVS", "Cybersecurity — Google", "Next.js App Router Fundamentals — Vercel"],
+      },
+      { year: "2026", title: "MendeShift", detail: "I founded the studio: websites and web systems end to end, from first sketch to launch." },
     ],
   },
   prodest: {
