@@ -503,3 +503,27 @@ body {
   position: absolute; left: 0; top: 0; width: 2px; will-change: transform;
   background: var(--accent); visibility: hidden;
 }
+
+/* Trajetória (/experience) — movimento em trajectory-motion.tsx */
+@media (prefers-reduced-motion: no-preference) {
+  .tj:not(.tj-static) [data-tj-hero]:not(.tj-typed) { color: var(--muted-foreground); }
+  .tj-shutter {
+    position: absolute; inset: 0; background: var(--background);
+    transform-origin: 50% 0; animation: tj-shutter 1.1s cubic-bezier(0.87, 0, 0.13, 1) 0.2s both;
+  }
+}
+@keyframes tj-shutter { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+.tj-track, .tj-line { position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; }
+.tj-track { background: var(--border); }
+.tj-line { background: var(--accent); transform-origin: 50% 0; }
+.tj-dot {
+  position: absolute; left: 0; top: 2.35rem; width: 11px; height: 11px;
+  border: 1px solid var(--border); background: var(--background);
+  transition: background-color .4s, border-color .4s;
+}
+.tj-year { transition: color .5s; }
+.tj-mile.is-on .tj-dot { background: var(--accent); border-color: var(--accent); }
+.tj-mile.is-on .tj-year { color: var(--foreground); }
+.tj-static .tj-dot { background: var(--accent); border-color: var(--accent); }
+.tj-static .tj-year { color: var(--foreground); }
+
