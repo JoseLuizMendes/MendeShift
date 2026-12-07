@@ -4,13 +4,12 @@
  * Movimento da página /experience (trajetória). Só anima o que o servidor já
  * renderizou: sem JS, ou com movimento reduzido, a página fica no estado final.
  *
- * - Título da abertura: nasce em cinza (CSS) e as letras acendem uma a uma. Nunca
- *   começa invisível, para o LCP contar no primeiro quadro.
- * - Retrato: a cortina é só CSS (globals.css), para não depender da hidratação.
- * - Títulos de seção: letras digitadas quando entram na tela.
- * - Parágrafos grandes: palavras ganham força conforme a rolagem (Sondaven).
+ * - Abertura: sem efeito de texto. A foto assenta devagar só com CSS (globals.css).
+ * - Títulos de seção: as linhas sobem de dentro de uma máscara ao entrar na tela
+ *   (SplitText `mask: "lines"`, `autoSplit` + `onSplit`, conforme a doc do GSAP).
+ * - Blocos: sobem em lote (ScrollTrigger.batch).
  * - Números: contam até o valor.
- * - Linha do tempo: a linha vermelha se desenha com a rolagem e acende cada marco.
+ * - Linha do tempo: cada ano acende e ganha o traço vermelho ao entrar na tela.
  */
 
 import { useEffect } from "react";
@@ -29,58 +28,32 @@ export function TrajectoryMotion() {
       root.classList.add("tj-static");
       return;
     }
+    root.classList.add("tj-js");
 
-    const cleanups: (() => void)[] = [];
-
-    // Abertura: roda já na hidratação, porque está no primeiro quadro.
-    const heroCtx = gsap.context(() => {
-      const h1 = root.querySelector<HTMLElement>("[data-tj-hero]");
-      if (h1) {
-        const split = SplitText.create(h1, { type: "words,chars", aria: "auto" });
-        gsap.set(split.chars, { color: "var(--muted-foreground)" });
-        gsap.to(split.chars, {
-          color: "var(--foreground)",
-          duration: 0.01,
-          stagger: 0.045,
-          ease: "none",
-          delay: 0.15,
-          onComplete: () => {
-            h1.classList.add("tj-typed");
-            split.revert();
-          },
-        });
-      }
-    }, root);
-    cleanups.push(() => heroCtx.revert());
+    const cleanups: (() => void)[] = [() => root.classList.remove("tj-js")];
 
     const sections = Array.from(root.querySelectorAll<HTMLElement>("section")).slice(1);
     for (const section of sections) {
       cleanups.push(
         whenNear(section, () => {
+          const splits: SplitText[] = [];
           const ctx = gsap.context(() => {
-            section.querySelectorAll<HTMLElement>("[data-tj-type]").forEach((el) => {
-              const split = SplitText.create(el, { type: "words,chars", aria: "auto" });
-              gsap.set(split.chars, { opacity: 0 });
-              gsap.to(split.chars, {
-                opacity: 1,
-                duration: 0.01,
-                stagger: 0.035,
-                ease: "none",
-                scrollTrigger: { trigger: el, start: "top 88%", once: true },
-              });
-            });
-
-            section.querySelectorAll<HTMLElement>("[data-tj-ink]").forEach((el) => {
-              const split = SplitText.create(el, { type: "words", aria: "auto" });
-              gsap.fromTo(
-                split.words,
-                { opacity: 0.16 },
-                {
-                  opacity: 1,
-                  stagger: 0.1,
-                  ease: "none",
-                  scrollTrigger: { trigger: el, start: "top 85%", end: "bottom 55%", scrub: true },
-                },
+            section.querySelectorAll<HTMLElement>("[data-tj-lines]").forEach((el) => {
+              splits.push(
+                SplitText.create(el, {
+                  type: "lines",
+                  mask: "lines",
+                  autoSplit: true,
+                  aria: "auto",
+                  onSplit: (self) =>
+                    gsap.from(self.lines, {
+                      yPercent: 105,
+                      duration: 0.9,
+                      ease: "power3.out",
+                      stagger: 0.09,
+                      scrollTrigger: { trigger: el, start: "top 88%", once: true },
+                    }),
+                }),
               );
             });
 
@@ -96,44 +69,34 @@ export function TrajectoryMotion() {
                 onUpdate: () => {
                   el.textContent = fmt.format(Math.round(state.v));
                 },
-                scrollTrigger: { trigger: el, start: "top 90%", once: true },
+                scrollTrigger: { trigger: el, start: "top 92%", once: true },
               });
             });
 
             const rise = section.querySelectorAll<HTMLElement>("[data-tj-rise]");
             if (rise.length) {
-              gsap.set(rise, { opacity: 0, y: 28 });
+              gsap.set(rise, { opacity: 0, y: 24 });
               ScrollTrigger.batch(rise, {
-                start: "top 90%",
+                start: "top 92%",
                 once: true,
                 onEnter: (els) =>
-                  gsap.to(els, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.08 }),
+                  gsap.to(els, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.07 }),
               });
             }
 
-            const timeline = section.querySelector<HTMLElement>("[data-tj-timeline]");
-            if (timeline) {
-              const line = timeline.querySelector(".tj-line");
-              gsap.fromTo(
-                line,
-                { scaleY: 0 },
-                {
-                  scaleY: 1,
-                  ease: "none",
-                  scrollTrigger: { trigger: timeline, start: "top 70%", end: "bottom 70%", scrub: true },
-                },
-              );
-              timeline.querySelectorAll<HTMLElement>("[data-tj-mile]").forEach((mile) => {
-                ScrollTrigger.create({
-                  trigger: mile,
-                  start: "top 70%",
-                  onEnter: () => mile.classList.add("is-on"),
-                  onLeaveBack: () => mile.classList.remove("is-on"),
-                });
+            section.querySelectorAll<HTMLElement>("[data-tj-mile]").forEach((mile) => {
+              ScrollTrigger.create({
+                trigger: mile,
+                start: "top 80%",
+                onEnter: () => mile.classList.add("is-on"),
+                onLeaveBack: () => mile.classList.remove("is-on"),
               });
-            }
+            });
           }, section);
-          return () => ctx.revert();
+          return () => {
+            ctx.revert();
+            splits.forEach((s) => s.revert());
+          };
         }),
       );
     }

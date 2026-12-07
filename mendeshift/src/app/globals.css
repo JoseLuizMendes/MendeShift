@@ -506,24 +506,17 @@ body {
 
 /* Trajetória (/experience) — movimento em trajectory-motion.tsx */
 @media (prefers-reduced-motion: no-preference) {
-  .tj:not(.tj-static) [data-tj-hero]:not(.tj-typed) { color: var(--muted-foreground); }
-  .tj-shutter {
-    position: absolute; inset: 0; background: var(--background);
-    transform-origin: 50% 0; animation: tj-shutter 1.1s cubic-bezier(0.87, 0, 0.13, 1) 0.2s both;
-  }
+  /* A foto da abertura assenta devagar. Só escala, nunca opacidade: entra no LCP no 1º quadro. */
+  .tj-hero-img { animation: tj-settle 2.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
 }
-@keyframes tj-shutter { from { transform: scaleY(1); } to { transform: scaleY(0); } }
-.tj-track, .tj-line { position: absolute; left: 5px; top: 0; bottom: 0; width: 1px; }
-.tj-track { background: var(--border); }
-.tj-line { background: var(--accent); transform-origin: 50% 0; }
-.tj-dot {
-  position: absolute; left: 0; top: 2.35rem; width: 11px; height: 11px;
-  border: 1px solid var(--border); background: var(--background);
-  transition: background-color .4s, border-color .4s;
+@keyframes tj-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
+/* Linha do tempo: com JS, o ano nasce apagado e o traço vermelho recolhido; acendem ao entrar na tela. */
+.tj-year { transition: color .6s; }
+.tj-mark { transition: transform .8s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: 0 50%; }
+.tj-js .tj-mile:not(.is-on) .tj-year { color: var(--muted-foreground); }
+.tj-js .tj-mile:not(.is-on) .tj-mark { transform: scaleX(0); }
+@media (min-width: 1024px) {
+  /* PRODEST: painéis empilhados (molde Fragment, About › Approach). */
+  .tj-panel { position: sticky; top: calc(6rem + var(--i) * 4.25rem); }
 }
-.tj-year { transition: color .5s; }
-.tj-mile.is-on .tj-dot { background: var(--accent); border-color: var(--accent); }
-.tj-mile.is-on .tj-year { color: var(--foreground); }
-.tj-static .tj-dot { background: var(--accent); border-color: var(--accent); }
-.tj-static .tj-year { color: var(--foreground); }
 
