@@ -135,8 +135,10 @@ export default async function ExperiencePage({ params }: Props) {
               preload
               fetchPriority="high"
             />
-            <Container className="relative z-10 flex h-full flex-col justify-end pb-10 lg:justify-center lg:pb-0">
-              <div className="tj-hero-lead max-w-sm lg:max-w-md">
+            {/* Abaixo do lg o texto fica embaixo, em cima das mãos: o degradê segura a leitura. */}
+            <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-background via-background/75 to-transparent lg:hidden" aria-hidden="true" />
+            <Container className="relative z-10 flex h-full flex-col justify-end pb-24 lg:justify-center lg:pb-0">
+              <div className="tj-hero-lead max-w-sm xl:max-w-md">
                 <p className="font-display text-4xl leading-[0.95] tracking-tight text-foreground sm:text-5xl" data-tj-heading>
                   {d.hero.heading}
                 </p>
