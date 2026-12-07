@@ -66,9 +66,9 @@ function SectionHead({
   );
 }
 
-/** Última linha do título com a letra-portal marcada: a câmera entra pelo vão do "O" ("do"/"of"). */
+/** Última linha do título com a letra-portal marcada: a câmera entra por ela (o "i" de MendeShift). */
 function PortalLine({ line }: { line: string }) {
-  const at = line.toLowerCase().lastIndexOf("o");
+  const at = line.toLowerCase().lastIndexOf("i");
   if (at < 0) return <>{line}</>;
   return (
     <>
@@ -77,6 +77,33 @@ function PortalLine({ line }: { line: string }) {
       {line.slice(at + 1)}
     </>
   );
+}
+
+/**
+ * Resultado em destaque da PRODEST. "−40%" conta de 0 até o valor; "Nota A" passa pelas notas até
+ * chegar no A. O servidor já entrega o valor final (sem JS, é o que aparece).
+ */
+function Highlight({ value }: { value: string }) {
+  const cls = "font-display text-[clamp(4rem,8vw,7.5rem)] leading-[0.85] tracking-tight tabular-nums";
+  const pct = value.match(/^([−-])(\d+)%$/);
+  if (pct) {
+    return (
+      <span className={cls}>
+        {pct[1]}
+        <span data-tj-count={pct[2]}>{pct[2]}</span>%
+      </span>
+    );
+  }
+  const grade = value.match(/^(.*\s)([A-F])$/);
+  if (grade) {
+    return (
+      <span className={cls}>
+        {grade[1]}
+        <span data-tj-grade={grade[2]}>{grade[2]}</span>
+      </span>
+    );
+  }
+  return <span className={cls}>{value}</span>;
 }
 
 export default async function ExperiencePage({ params }: Props) {
@@ -92,32 +119,40 @@ export default async function ExperiencePage({ params }: Props) {
     <>
       <div className="noise-overlay" aria-hidden="true" />
       <main id="experience-page-top" className="tj app-shell relative min-h-screen">
-        {/* Abertura — foto em tela cheia com o título gigante em branco por cima. As linhas do título
-            chegam se juntando (molde Production Portugal, técnica em Life_Mode MendeShift/11-Ref-Production-Portugal.md)
-            e o parágrafo entra por "text wipe". Na rolagem, a câmera entra pelo vão do "O" e a seção 01
-            já está atrás, entrando no lugar enquanto a foto some. */}
+        {/* Abertura — molde Production Portugal (About): foto em tela cheia com o parágrafo curto por cima
+            (entra por "text wipe"). Na rolagem, o painel claro sobe com o título gigante e as linhas se
+            juntam; depois a câmera entra pelo "i" de MendeShift e, quando a letra cobre a tela, a seção 01
+            já está atrás dela e aparece na hora (sem tela vazia).
+            Técnica medida: Life_Mode, MendeShift/11-Ref-Production-Portugal.md */}
         <div className="tj-hero">
-          <section className="tj-hero-photo relative h-[100svh] min-h-[36rem] overflow-hidden">
-            <div className="tj-hero-media absolute inset-0">
-              <Image
-                src="/portfolio/founder-desk.webp"
-                alt={d.hero.portraitAlt}
-                fill
-                sizes="100vw"
-                className="tj-hero-img object-cover object-[70%_30%] lg:object-[85%_30%]"
-                preload
-                fetchPriority="high"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/25 to-transparent" aria-hidden="true" />
-            </div>
-            <Container className="relative z-10 flex h-full flex-col justify-end pb-10 lg:pb-14">
+          <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
+            <Image
+              src="/portfolio/founder-desk.webp"
+              alt={d.hero.portraitAlt}
+              fill
+              sizes="100vw"
+              className="tj-hero-img object-cover object-[70%_30%] lg:object-[85%_35%]"
+              preload
+              fetchPriority="high"
+            />
+            <Container className="relative z-10 flex h-full flex-col justify-end pb-10 lg:justify-center lg:pb-0">
               <div className="tj-hero-lead max-w-sm lg:max-w-md">
-                <Eyebrow>{d.hero.eyebrow}</Eyebrow>
-                <p className="mt-4 text-base leading-snug sm:text-lg" data-tj-wipe>
+                <p className="font-display text-4xl leading-[0.95] tracking-tight text-foreground sm:text-5xl" data-tj-heading>
+                  {d.hero.heading}
+                </p>
+                <p className="mt-5 text-base leading-snug sm:text-lg" data-tj-wipe>
                   {d.hero.lead}
                 </p>
               </div>
-              <h1 className="tj-hero-title relative mt-8 font-display uppercase leading-[0.86] tracking-tight text-foreground lg:mt-10">
+            </Container>
+            <Container className="absolute inset-x-0 bottom-0 z-10 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
+              <span>{d.hero.scroll}</span>
+              <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
+            </Container>
+          </section>
+          <section className="tj-hero-panel relative overflow-hidden bg-foreground text-background">
+            <Container className="tj-hero-band py-10 lg:py-14">
+              <h1 className="tj-hero-title relative font-display uppercase leading-[0.86] tracking-tight lg:text-right">
                 {d.hero.titleLines.map((line, i) => (
                   <span key={line} className="tj-hero-line relative block">
                     {i === d.hero.titleLines.length - 1 ? <PortalLine line={line} /> : line}
@@ -141,23 +176,27 @@ export default async function ExperiencePage({ params }: Props) {
                 <li key={r.title} className="tj-result border-b border-border" data-tj-result>
                   <div className="flex items-baseline gap-6 py-6 md:gap-10">
                     <span className="w-8 shrink-0 font-mono text-[11px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
-                    <h3 className="tj-result-title font-display text-3xl leading-none tracking-tight md:text-5xl">{r.title}</h3>
+                    <h3 className="tj-result-title origin-left font-display text-3xl leading-none tracking-tight md:text-5xl">{r.title}</h3>
                   </div>
                   <div className="tj-result-body overflow-hidden" data-tj-body>
-                    <dl className="grid gap-6 pb-10 pl-14 md:grid-cols-3 md:gap-10 md:pl-[4.5rem]">
-                      <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.now.labels.problem}</dt>
-                        <dd className="mt-3 text-sm leading-relaxed text-muted-foreground">{r.problem}</dd>
-                      </div>
-                      <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.now.labels.how}</dt>
-                        <dd className="mt-3 text-sm leading-relaxed text-muted-foreground">{r.how}</dd>
-                      </div>
-                      <div>
-                        <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-accent">{d.now.labels.result}</dt>
-                        <dd className="mt-3 text-lg leading-snug md:text-xl">{r.result}</dd>
-                      </div>
-                    </dl>
+                    <div className="grid gap-8 pb-12 pl-14 md:pl-[4.5rem] lg:grid-cols-12 lg:gap-10">
+                      <p className="lg:col-span-7">
+                        <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-accent">{d.now.labels.result}</span>
+                        <span className="mt-4 block text-2xl leading-snug text-foreground md:text-3xl" data-tj-result-text>
+                          {r.result}
+                        </span>
+                      </p>
+                      <dl className="grid content-start gap-6 lg:col-span-5">
+                        <div>
+                          <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.now.labels.problem}</dt>
+                          <dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{r.problem}</dd>
+                        </div>
+                        <div>
+                          <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.now.labels.how}</dt>
+                          <dd className="mt-2 text-sm leading-relaxed text-foreground/85">{r.how}</dd>
+                        </div>
+                      </dl>
+                    </div>
                   </div>
                 </li>
               ))}
@@ -218,15 +257,19 @@ export default async function ExperiencePage({ params }: Props) {
                 {d.prodest.systems.map((s, i) => (
                   <li key={s.name} id={`tj-sys-${i}`} className="scroll-mt-24 lg:flex lg:min-h-[70vh] lg:flex-col lg:justify-center" data-tj-sys>
                     <p className="font-mono text-[11px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</p>
-                    <h3 className="mt-4 font-display text-4xl tracking-tight md:text-6xl">{s.name}</h3>
+                    <h3 className="mt-4 font-display text-4xl tracking-tight md:text-6xl" data-tj-lines>
+                      {s.name}
+                    </h3>
                     {s.highlight ? (
-                      <p className="mt-8 flex flex-wrap items-baseline gap-x-5 gap-y-2">
-                        <span className="font-display text-[clamp(4rem,8vw,7.5rem)] leading-[0.85] tracking-tight">{s.highlight.value}</span>
+                      <p className="mt-8 flex flex-wrap items-baseline gap-x-5 gap-y-2" data-tj-rise>
+                        <Highlight value={s.highlight.value} />
                         <span className="font-mono text-xs text-accent">{s.highlight.label}</span>
                       </p>
                     ) : null}
-                    <p className="mt-8 max-w-2xl text-xl leading-snug md:text-2xl">{s.what}</p>
-                    <dl className="mt-8 grid max-w-3xl gap-8 md:grid-cols-2">
+                    <p className="mt-8 max-w-2xl text-xl leading-snug md:text-2xl" data-tj-rise>
+                      {s.what}
+                    </p>
+                    <dl className="mt-8 grid max-w-3xl gap-8 md:grid-cols-2" data-tj-rise>
                       <div>
                         <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.prodest.labels.did}</dt>
                         <dd className="mt-3 text-sm leading-relaxed text-muted-foreground">{s.did}</dd>
@@ -249,7 +292,7 @@ export default async function ExperiencePage({ params }: Props) {
             <SectionHead eyebrow={d.projects.eyebrow} title={d.projects.title} statement={d.projects.lead} />
             <ul className="mt-16 grid gap-x-8 gap-y-12 md:grid-cols-2 lg:mt-20 lg:gap-y-16">
               {projects.map((p, i) => (
-                <li key={p.slug} className={`min-w-0 ${i % 2 ? "md:mt-28" : ""}`} data-tj-rise>
+                <li key={p.slug} className={`min-w-0 ${i % 2 ? "md:mt-28" : ""}`} data-tj-card>
                   {/* Pasta: a aba no topo carrega número e categoria (mesmo desenho do glifo de pasta da home). */}
                   <Link href={localeHref(`/projetos/${p.slug}`, locale)} className="tj-folder group">
                     <span className="tj-folder-tab font-mono text-[10px] uppercase tracking-[0.3em]">
@@ -258,7 +301,7 @@ export default async function ExperiencePage({ params }: Props) {
                     </span>
                     {p.previewImage ? (
                       <span className="relative block aspect-[16/10] overflow-hidden">
-                        <Image src={p.previewImage} alt={p.previewImageAlt ?? ""} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover" />
+                        <Image src={p.previewImage} alt={p.previewImageAlt ?? ""} fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover" data-tj-parallax />
                       </span>
                     ) : null}
                     <span className="flex flex-col gap-4 p-6 sm:p-8">
@@ -292,7 +335,7 @@ export default async function ExperiencePage({ params }: Props) {
                     {g.label}
                   </dt>
                   <dd className="lg:col-span-6">
-                    <ul className="flex flex-wrap gap-x-6 gap-y-3 text-base sm:text-lg">
+                    <ul className="flex flex-wrap gap-x-6 gap-y-3 text-base sm:text-lg" data-tj-drift-items={i % 2 ? 1 : -1}>
                       {g.items.map((it) => (
                         <li key={it} className="flex items-baseline gap-2" data-tj-chip>
                           <span className="font-mono text-[10px] text-accent" aria-hidden="true">/</span>

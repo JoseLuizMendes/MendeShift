@@ -22,6 +22,8 @@ export type System = {
 export type TrajectoryData = {
   hero: {
     eyebrow: string;
+    /** Frase de abertura, em branco, acima do parágrafo. */
+    heading: string;
     title: string;
     lead: string;
     portraitAlt: string;
@@ -64,6 +66,7 @@ export type TrajectoryData = {
 const pt: TrajectoryData = {
   hero: {
     eyebrow: "Fundador / Trajetória",
+    heading: "Do problema à solução em produção.",
     title: "José Luiz Mendes",
     lead: "Engenheiro de software. Na TOTVS, cuido de uma plataforma de logística em produção. No MendeShift, desenho e construo sites e sistemas web de ponta a ponta.",
     portraitAlt: "José Luiz Mendes de suéter preto, braços cruzados sobre a mesa, olhando para o lado",
@@ -189,6 +192,7 @@ const pt: TrajectoryData = {
     open: "Ver case",
     items: [
       { slug: "dr-gabriel-cavalcante-web", detail: "Site da clínica e hub da equipe no mesmo sistema: agenda, pacientes, serviços e horários de duas unidades, com testes de unidade e ponta a ponta." },
+      { slug: "mendebot", detail: "Bot de Telegram em produção no Google Cloud Run: fila de ofertas no PostgreSQL, publicação por horário e painel web. O site tem uma cabeça de robô em 3D guiada pela rolagem." },
       { slug: "belessence", detail: "Loja e agenda do salão no mesmo painel. Um bloqueio no banco impede que duas reservas ocupem o mesmo horário." },
       { slug: "bipday", detail: "App instalável para pessoas com TDAH, com notificações no celular, contas separadas por usuário e rotinas que se repetem." },
       { slug: "wedding-platform", detail: "Pagamentos reais pelo Mercado Pago, confirmação de presença e galeria em que os convidados enviam as fotos." },
@@ -219,6 +223,7 @@ const pt: TrajectoryData = {
 const en: TrajectoryData = {
   hero: {
     eyebrow: "Founder / Background",
+    heading: "From the problem to the fix in production.",
     title: "José Luiz Mendes",
     lead: "Software engineer. At TOTVS, I run a logistics platform in production. At MendeShift, I design and build websites and web systems end to end.",
     portraitAlt: "José Luiz Mendes in a black sweater, arms crossed on the table, looking aside",
@@ -344,6 +349,7 @@ const en: TrajectoryData = {
     open: "View case",
     items: [
       { slug: "dr-gabriel-cavalcante-web", detail: "The clinic's website and the team's hub in one system: schedule, patients, services and hours for two locations, with unit and end-to-end tests." },
+      { slug: "mendebot", detail: "A Telegram bot in production on Google Cloud Run: an offer queue in PostgreSQL, scheduled publishing and a web panel. Its site has a 3D robot head driven by the scroll." },
       { slug: "belessence", detail: "Store and salon booking in one panel. A database lock keeps two bookings from claiming the same slot." },
       { slug: "bipday", detail: "An installable app for people with ADHD, with phone notifications, per-user accounts and recurring routines." },
       { slug: "wedding-platform", detail: "Real payments through Mercado Pago, RSVP and a gallery where guests upload their photos." },

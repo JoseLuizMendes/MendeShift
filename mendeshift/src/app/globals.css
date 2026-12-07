@@ -509,7 +509,7 @@ body {
 body:has(.tj-hero) .portfolio-header {
   position: absolute; inset-inline: 0; top: 0; background: transparent; border-color: transparent;
 }
-.tj-hero-title { font-size: clamp(2.6rem, 8.2vw, 13rem); }
+.tj-hero-title { font-size: clamp(2rem, 9.4vw, 15rem); padding-top: .14em; }
 /* A letra-portal: a câmera entra por ela (escala com origem no centro do traço). */
 .tj-portal { display: inline-block; }
 /* Text wipe (molde Production Portugal): bloco da cor do texto varre a linha e revela o texto. */
@@ -525,8 +525,12 @@ body:has(.tj-hero) .portfolio-header {
 }
 @keyframes tj-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
 /* TOTVS: com JS no desktop, só a linha em leitura fica acesa (as outras ficam com o título apagado). */
-.tj-result-title { transition: color .5s; }
+.tj-result-title { transition: color .5s, transform .7s cubic-bezier(0.22, 1, 0.36, 1); }
 .tj-results.is-live .tj-result:not(.is-on) .tj-result-title { color: var(--muted-foreground); }
+.tj-results.is-live .tj-result.is-on .tj-result-title { transform: translateX(1rem); }
+/* O resultado da linha aberta sobe para o lugar quando ela acende. */
+.tj-results.is-live [data-tj-result-text] { transition: opacity .6s, transform .8s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-results.is-live .tj-result:not(.is-on) [data-tj-result-text] { opacity: 0; transform: translateY(1.25rem); }
 /* Projetos: card em forma de pasta (aba no topo), no desenho do glifo de pasta da home. */
 .tj-folder {
   --tab-h: 2.25rem; --tab-w: 58%;
@@ -549,7 +553,8 @@ body:has(.tj-hero) .portfolio-header {
   .tj-folder:is(:hover, :focus-visible), .tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { transform: none; }
 }
 /* PRODEST: o índice preso acende o sistema em leitura. */
-.tj-sys-link { color: var(--muted-foreground); transition: color .4s; }
+.tj-sys-link { color: var(--muted-foreground); transition: color .4s, transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-sys-link.is-on { transform: translateX(.75rem); }
 .tj-sys-link.is-on { color: var(--foreground); }
 .tj-sys-link.is-on span:first-child { color: var(--accent); }
 
