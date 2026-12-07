@@ -49,6 +49,9 @@
 
 .portfolio-brand {
   justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-size: clamp(1.8rem, 3vw, 2.75rem);
   line-height: 1;
   letter-spacing: -.02em;

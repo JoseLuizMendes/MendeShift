@@ -528,6 +528,10 @@ body:has(.tj-hero) .portfolio-header {
 .tj-result-title { transition: color .5s, transform .7s cubic-bezier(0.22, 1, 0.36, 1); }
 .tj-results.is-live .tj-result:not(.is-on) .tj-result-title { color: var(--muted-foreground); }
 .tj-results.is-live .tj-result.is-on .tj-result-title { transform: translateX(1rem); }
+/* Com a lista animada as linhas se sobrepõem por transform: o fio de cada linha passa para o topo dela. */
+.tj-results.is-live { border-bottom: 1px solid var(--border); }
+.tj-results.is-live .tj-result { border-bottom-color: transparent; }
+.tj-results.is-live .tj-result + .tj-result { border-top: 1px solid var(--border); }
 /* O resultado da linha aberta sobe para o lugar quando ela acende. */
 .tj-results.is-live [data-tj-result-text] { transition: opacity .6s, transform .8s cubic-bezier(0.22, 1, 0.36, 1); }
 .tj-results.is-live .tj-result:not(.is-on) [data-tj-result-text] { opacity: 0; transform: translateY(1.25rem); }
@@ -558,3 +562,11 @@ body:has(.tj-hero) .portfolio-header {
 .tj-sys-link.is-on { color: var(--foreground); }
 .tj-sys-link.is-on span:first-child { color: var(--accent); }
 
+
+/* Trajetória no celular e tablet: com JS, a linha do tempo vira trilho horizontal preso, como no
+   computador (sem JS ou com movimento reduzido, fica a lista vertical). */
+@media (max-width: 1023px) {
+  .tj-js .tj-tl { display: flex; flex-direction: column; justify-content: center; min-height: 100svh; padding-block: 4rem; }
+  .tj-js .tj-tl-track { flex-direction: row; width: max-content; gap: 0; }
+  .tj-js .tj-tl-item { width: min(78vw, 26rem); padding-right: 2.5rem; }
+}

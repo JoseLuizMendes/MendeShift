@@ -27,7 +27,7 @@ export function ColophonSection({ showProjectCta = true }: { showProjectCta?: bo
   const t = useTranslations("colophon");
   const nav = useTranslations("nav");
   const locale = useLocale();
-  const linkClass = "inline-flex min-h-11 items-center transition-colors interaction-motion hover:text-accent focus-visible:text-accent sm:min-h-8";
+  const linkClass = "inline-flex min-h-11 items-center transition-colors interaction-motion hover:text-accent focus-visible:text-accent lg:min-h-8";
 
   return (
     <footer id="colophon" className="border-t border-border/40">

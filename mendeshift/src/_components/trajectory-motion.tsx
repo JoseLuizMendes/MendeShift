@@ -56,7 +56,8 @@ function buildWipe(lines: Element[], o: Wipe) {
     .to(bars, { scaleX: 0, duration: o.reveal, ease: "power3.inOut", stagger: o.stagger }, o.fill);
 }
 
-const DESKTOP = "(min-width: 1024px)";
+// Os efeitos valem em toda largura; o que muda no celular são as medidas, lidas na hora.
+const ALL = "(min-width: 0px)";
 
 export function TrajectoryMotion() {
   useEffect(() => {
@@ -111,7 +112,7 @@ export function TrajectoryMotion() {
     const tl = root.querySelector<HTMLElement>(".tj-tl");
     const track = tl?.querySelector<HTMLElement>(".tj-tl-track");
 
-    mm.add(DESKTOP, () => {
+    mm.add(ALL, () => {
       if (hero && photo && panel && band && title && leadBox && firstSection) {
         const H = () => photo.offsetHeight;
         const B = () => band.offsetHeight;
@@ -125,7 +126,8 @@ export function TrajectoryMotion() {
           flexDirection: "column",
           justifyContent: "flex-end",
         });
-        gsap.set(lines, { y: (i) => -(lines.length - i) * 78 });
+        // As linhas começam afastadas uma altura de linha cada (no celular a fonte é menor).
+        gsap.set(lines, { y: (i) => -(lines.length - i) * (lines[0]?.offsetHeight ?? 78) });
         // A seção 01 fica atrás da abertura presa, já no lugar: quando a letra cobre a tela,
         // a abertura some e o conteúdo aparece na hora (sem tela vazia entre a letra e a seção).
         gsap.set(firstSection, { position: "relative", zIndex: 0, marginTop: () => -H() });
@@ -143,7 +145,7 @@ export function TrajectoryMotion() {
         gsap
           .timeline({
             defaults: { ease: "none" },
-            scrollTrigger: { trigger: hero, start: "top top", end: "+=200%", pin: true, scrub: true, invalidateOnRefresh: true },
+            scrollTrigger: { trigger: hero, start: "top top", end: "+=200%", pin: true, pinType: "transform", scrub: true, invalidateOnRefresh: true },
           })
           .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
           .fromTo(
@@ -166,21 +168,42 @@ export function TrajectoryMotion() {
           .to(hero, { autoAlpha: 0, duration: 0.2 }, ">-0.12");
       }
 
-      if (results && rows.length > 1 && bodies.length === rows.length && window.innerHeight >= 680) {
-        // Todas as linhas abrem com a mesma altura: o bloco preso não muda de tamanho.
-        const open = () => Math.max(...bodies.map((b) => b.scrollHeight));
+      // Preso só se a lista com uma linha aberta cabe na tela (no celular o texto quebra mais).
+      const fits = () =>
+        results && rows.length
+          ? rows.reduce((h, r) => h + r.offsetHeight, 0) - bodies.reduce((h, b) => h + b.offsetHeight, 0) +
+              Math.max(...bodies.map((b) => b.scrollHeight)) <= window.innerHeight * 0.92
+          : false;
+      if (results && rows.length > 1 && bodies.length === rows.length && fits()) {
+        // Sem mudar altura nenhuma (mudança de altura empurra o resto e conta como CLS): todas as
+        // linhas ficam abertas no layout e o fechar é feito com transform e recorte.
+        // o[i] = quanto a linha i está aberta (0 a 1); a soma é sempre 1.
+        const open = Math.max(...bodies.map((b) => b.scrollHeight));
+        const heads = rows.map((r, i) => r.offsetHeight - bodies[i].offsetHeight);
+        const o = rows.map((_, i) => (i === 0 ? 1 : 0));
+        const apply = () => {
+          let lift = 0;
+          rows.forEach((r, i) => {
+            r.style.transform = `translate3d(0, ${-lift}px, 0)`;
+            bodies[i].style.clipPath = `inset(0px 0px ${(1 - o[i]) * open}px 0px)`;
+            lift += (1 - o[i]) * open;
+          });
+        };
         results.classList.add("is-live");
-        gsap.set(bodies, { height: (i) => (i === 0 ? open() : 0) });
+        gsap.set(bodies, { height: open });
+        gsap.set(results, { height: heads.reduce((a, b) => a + b, 0) + open });
+        apply();
         const starts: number[] = [0];
         const acc = gsap.timeline({
           defaults: { ease: "power2.inOut", duration: 1 },
+          onUpdate: apply,
           scrollTrigger: {
             trigger: results,
             start: "center center",
             end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
             pin: true,
+            pinType: "transform",
             scrub: 0.4,
-            invalidateOnRefresh: true,
             onUpdate: () => {
               const t = acc.time();
               let k = 0;
@@ -194,18 +217,23 @@ export function TrajectoryMotion() {
         acc.to({}, { duration: 0.4 });
         for (let i = 1; i < rows.length; i++) {
           starts.push(acc.duration() + 0.5);
-          acc.to(bodies[i - 1], { height: 0 }).to(bodies[i], { height: open }, "<").to({}, { duration: 0.6 });
+          acc.to(o, { [i - 1]: 0, [i]: 1 }).to({}, { duration: 0.6 });
         }
         rows[0].classList.add("is-on");
         return () => {
           results.classList.remove("is-live");
-          rows.forEach((r) => r.classList.remove("is-on"));
+          rows.forEach((r) => {
+            r.classList.remove("is-on");
+            r.style.transform = "";
+          });
+          bodies.forEach((b) => (b.style.clipPath = ""));
+          gsap.set([...bodies, results], { clearProps: "height" });
         };
       }
     });
 
     // Trilho horizontal: depois dos pinos de cima, na ordem da página.
-    mm.add(DESKTOP, () => {
+    mm.add(ALL, () => {
       if (!tl || !track) return;
       const box = track.parentElement;
       if (!box) return;
@@ -217,19 +245,7 @@ export function TrajectoryMotion() {
       gsap.to(track, {
         x: () => -dist(),
         ease: "none",
-        scrollTrigger: { trigger: tl, start: "top top", end: () => `+=${dist()}`, pin: true, scrub: true, invalidateOnRefresh: true },
-      });
-    });
-
-    mm.add("(max-width: 1023px)", () => {
-      if (!panel) return;
-      gsap.from(lines, {
-        y: 30,
-        opacity: 0,
-        duration: 0.8,
-        stagger: 0.08,
-        ease: "power3.out",
-        scrollTrigger: { trigger: panel, start: "top 85%", once: true },
+        scrollTrigger: { trigger: tl, start: "top top", end: () => `+=${dist()}`, pin: true, pinType: "transform", scrub: true, invalidateOnRefresh: true },
       });
     });
 

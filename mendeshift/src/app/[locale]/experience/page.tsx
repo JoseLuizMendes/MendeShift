@@ -176,19 +176,19 @@ export default async function ExperiencePage({ params }: Props) {
             <ol className="tj-results mt-16 border-t border-border" data-tj-results>
               {d.now.results.map((r, i) => (
                 <li key={r.title} className="tj-result border-b border-border" data-tj-result>
-                  <div className="flex items-baseline gap-6 py-6 md:gap-10">
+                  <div className="flex items-baseline gap-4 py-4 md:gap-10 md:py-6">
                     <span className="w-8 shrink-0 font-mono text-[11px] text-muted-foreground">{String(i + 1).padStart(2, "0")}</span>
-                    <h3 className="tj-result-title origin-left font-display text-3xl leading-none tracking-tight md:text-5xl">{r.title}</h3>
+                    <h3 className="tj-result-title origin-left font-display text-2xl leading-none tracking-tight md:text-5xl">{r.title}</h3>
                   </div>
                   <div className="tj-result-body overflow-hidden" data-tj-body>
-                    <div className="grid gap-8 pb-12 pl-14 md:pl-[4.5rem] lg:grid-cols-12 lg:gap-10">
+                    <div className="grid gap-5 pb-8 pl-12 md:gap-8 md:pb-12 md:pl-[4.5rem] lg:grid-cols-12 lg:gap-10">
                       <p className="lg:col-span-7">
                         <span className="block font-mono text-[10px] uppercase tracking-[0.25em] text-accent">{d.now.labels.result}</span>
-                        <span className="mt-4 block text-2xl leading-snug text-foreground md:text-3xl" data-tj-result-text>
+                        <span className="mt-3 block text-xl leading-snug text-foreground md:mt-4 md:text-3xl" data-tj-result-text>
                           {r.result}
                         </span>
                       </p>
-                      <dl className="grid content-start gap-6 lg:col-span-5">
+                      <dl className="grid content-start gap-4 md:gap-6 lg:col-span-5">
                         <div>
                           <dt className="font-mono text-[10px] uppercase tracking-[0.25em] text-muted-foreground">{d.now.labels.problem}</dt>
                           <dd className="mt-2 text-sm leading-relaxed text-muted-foreground">{r.problem}</dd>
@@ -206,7 +206,7 @@ export default async function ExperiencePage({ params }: Props) {
           </Container>
         </section>
 
-        {/* 02 Linha do tempo — trilho horizontal preso na tela (no celular, lista vertical). */}
+        {/* 02 Linha do tempo — trilho horizontal preso na tela (sem JS, lista vertical). */}
         <section className="tj-tl overflow-x-clip py-24 md:py-32 lg:flex lg:min-h-[100svh] lg:flex-col lg:justify-center lg:py-20">
           <Container>
             <SectionHead eyebrow={d.timeline.eyebrow} title={d.timeline.title} />
@@ -360,7 +360,7 @@ export default async function ExperiencePage({ params }: Props) {
             alt={d.next.portraitAlt}
             fill
             sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
-            className="object-cover object-[55%_center] lg:object-right"
+            className="object-cover object-[45%_center] lg:object-right"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent lg:bg-gradient-to-r lg:via-background/40" aria-hidden="true" />
           <Container className="relative z-10 w-full pt-48 pb-16 lg:pb-24">
