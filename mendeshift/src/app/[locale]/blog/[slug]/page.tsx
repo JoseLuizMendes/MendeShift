@@ -7,16 +7,18 @@ import {
   getAlternateBlogSlug,
   getBlogPost,
   getBlogStaticParams,
+  postHeadings,
+  readingMinutes,
   type Locale,
 } from "@/lib/blog";
-import { BackToHomeLink } from "@/_components/back-to-home-link";
+import { BitmapChevron } from "@/_components/bitmap-chevron";
 import { ColophonSection } from "@/_components/colophon-section";
+import { ArticleReader } from "@/_components/blog/article-reader";
+import { BlogGrid } from "@/_components/blog/blog-grid";
 import { LanguageFallbackNotice } from "@/_components/blog/language-fallback-notice";
 import { PostBody } from "@/_components/blog/post-body";
-import { PostMeta } from "@/_components/blog/post-meta";
+import { formatPostDateShort } from "@/_components/blog/post-meta";
 import { Button } from "@/_components/ui/button";
-import { Container } from "@/_components/ui/container";
-import { SectionTitle } from "@/_components/ui/section";
 
 type Props = { params: Promise<{ locale: string; slug: string }> };
 
@@ -69,6 +71,7 @@ export default async function BlogPostPage({ params }: Props) {
   const { post, isFallback } = result;
   const t = await getServerTranslations(locale, "blog");
   const { enSlug, ptSlug } = resolveSlugs(slug, locale as Locale);
+  const headings = postHeadings(post.content);
 
   const articleJsonLd = {
     "@context": "https://schema.org",
@@ -98,49 +101,50 @@ export default async function BlogPostPage({ params }: Props) {
         data-en={`/en/blog/${enSlug}`}
         data-pt={`/blog/${ptSlug}`}
       />
-      <div className="noise-overlay" aria-hidden="true" />
+      <span className="blog-progress" aria-hidden="true" />
       <main id="post-top" className="app-shell relative min-h-screen">
-        <section className="border-b border-border/20 pt-20 md:pt-28">
-          <Container className="md:px-30">
-            <div className="max-w-3xl py-12 md:py-16">
-              <Button
-                href="/blog"
-                variant="secondary"
-                className="px-0 text-accent hover:text-accent/80"
-              >
-                {t("back")}
+        <BlogGrid
+          aside={
+            <div className="blog-article-aside">
+              <Button href="/blog" variant="secondary" className="w-fit">
+                <BitmapChevron className="size-4 -rotate-135" />
+                {t("back_label")}
               </Button>
-              <SectionTitle as="h1" className="mt-6">
-                {post.frontmatter.title}
-              </SectionTitle>
-              <div className="mt-6">
-                <PostMeta
-                  date={post.frontmatter.date}
-                  tags={post.frontmatter.tags}
-                  locale={post.locale}
-                />
-              </div>
+              <dl className="blog-meta portfolio-mono">
+                <div>
+                  <dt>{t("meta_date")}</dt>
+                  <dd>
+                    <time dateTime={post.frontmatter.date}>
+                      {formatPostDateShort(post.frontmatter.date, post.locale)}
+                    </time>
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t("meta_reading")}</dt>
+                  <dd>{t("reading_min", { n: readingMinutes(post.content) })}</dd>
+                </div>
+                {post.frontmatter.tags.length > 0 && (
+                  <div>
+                    <dt>{t("meta_topics")}</dt>
+                    <dd>{post.frontmatter.tags.join(", ")}</dd>
+                  </div>
+                )}
+              </dl>
+              <ArticleReader headings={headings} label={t("toc_label")} />
             </div>
-          </Container>
-        </section>
-
-        <section className="py-16 md:py-24">
-          <Container className="md:px-30">
-            <div className="mx-auto max-w-3xl">
+          }
+        >
+          <article className="blog-article">
+            <h1 className="blog-article-title">{post.frontmatter.title}</h1>
+            <p className="blog-article-lead">{post.frontmatter.description}</p>
+            <div className="blog-article-body">
               {isFallback && (
                 <LanguageFallbackNotice message={t("fallback_notice")} />
               )}
               <PostBody source={post.content} />
-
-              <div className="mt-16 flex flex-col gap-4 border-t border-border/20 pt-10 sm:flex-row sm:items-center sm:justify-between">
-                <Button href="/blog" variant="secondary">
-                  {t("back")}
-                </Button>
-                <BackToHomeLink variant="secondary">{t("home")}</BackToHomeLink>
-              </div>
             </div>
-          </Container>
-        </section>
+          </article>
+        </BlogGrid>
         <ColophonSection />
       </main>
     </>
