@@ -34,7 +34,10 @@ type ContactPageMessages = {
   direct_label: string;
   direct_text: string;
   cta_fill: string;
+  next_label: string;
 };
+
+type ProcessStep = { no: string; title: string; desc: string };
 
 const directLinks = [
   {
@@ -61,6 +64,8 @@ export default async function ContactPage({ params }: Props) {
   const { locale } = await params;
   const messages = await loadMessages(locale);
   const t = messages.contact_page as unknown as ContactPageMessages;
+  // Os 3 primeiros passos do processo (fonte única: messages.process).
+  const nextSteps = (messages.process as { steps: ProcessStep[] }).steps.slice(0, 3);
 
   return (
     <>
@@ -68,7 +73,7 @@ export default async function ContactPage({ params }: Props) {
       <main className="app-shell relative min-h-screen">
         <section className="border-b border-border/20">
           <Container className="md:px-30">
-            <div className="flex flex-col gap-4 py-8 md:flex-row md:items-end md:justify-between md:py-12">
+            <div className="flex flex-col gap-4 py-8 md:flex-row md:items-end md:justify-between md:py-9">
               <div className="max-w-3xl">
                 <Eyebrow>{t.eyebrow}</Eyebrow>
                 <h1 className="portfolio-display mt-4">{t.title}</h1>
@@ -87,6 +92,24 @@ export default async function ContactPage({ params }: Props) {
           <Container className="md:px-30">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(18rem,22rem)] lg:items-start">
               <BriefingForm />
+
+              <div className="flex flex-col gap-4">
+              <section aria-labelledby="next-steps" className="border border-border/60 bg-card/60 p-5 sm:p-6">
+                <h2 id="next-steps" className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+                  {t.next_label}
+                </h2>
+                <ol className="mt-4 flex flex-col gap-4">
+                  {nextSteps.map((step) => (
+                    <li key={step.no} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">
+                      <span className="font-mono text-xs text-accent">{step.no}</span>
+                      <div>
+                        <p className="font-mono text-sm text-foreground">{step.title}</p>
+                        <p className="mt-1 font-mono text-xs leading-relaxed text-muted-foreground">{step.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </section>
 
               <aside className="flex flex-col gap-4 border border-border/60 bg-card/60 p-5 sm:p-6">
                 <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
@@ -115,6 +138,7 @@ export default async function ContactPage({ params }: Props) {
                   ))}
                 </div>
               </aside>
+              </div>
             </div>
           </Container>
         </section>
