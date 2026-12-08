@@ -134,7 +134,7 @@ export default async function ExperiencePage({ params }: Props) {
                 className="tj-hero-word font-display text-[clamp(4rem,19vw,9rem)] uppercase leading-[0.8] tracking-tight text-foreground lg:text-[clamp(7rem,11.5vw,15rem)]"
                 data-tj-heading
               >
-                {d.hero.heading}
+                <BehindWord text={d.hero.heading} word={d.hero.headingBehind} />
               </p>
             </Container>
             <HeroArt name="founder-passing" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
@@ -430,5 +430,19 @@ function HeroArt({ name, cut = false, alt, className }: { name: string; cut?: bo
       <source media="(min-aspect-ratio: 1/1)" srcSet={wide} sizes={wideSizes} />
       <img {...props} alt={alt} aria-hidden={cut || undefined} className={`${className} object-cover object-[60%_center]`} />
     </picture>
+  );
+}
+
+/* Marca a palavra que fica atrás da pessoa: o recorte da silhueta só vale em volta dela (o JS mede). */
+function BehindWord({ text, word }: { text: string; word: string }) {
+  const m = new RegExp(`(^|\\s)(${word})(?=\\s|$)`, "i").exec(text);
+  if (!m) return text;
+  const at = m.index + m[1].length;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span data-tj-behind>{m[2]}</span>
+      {text.slice(at + m[2].length)}
+    </>
   );
 }

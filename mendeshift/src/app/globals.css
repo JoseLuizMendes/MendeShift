@@ -616,3 +616,8 @@ body:has(.tj-hero) .portfolio-header {
   .tj-cell-l { --r: var(--x3); --cw: 70vw; }
   .tj-cell-r { --l: var(--x1); --cw: 70vw; }
 }
+
+/* Abertura: palavra que fica atrás da pessoa. Na tela em pé ela ganha linha própria, para poder ir até
+   a silhueta sem levar o resto do título junto (o JS desloca só ela). */
+[data-tj-behind] { display: inline-block; }
+@media (max-aspect-ratio: 1/1) { [data-tj-behind] { display: block; width: fit-content; } }

@@ -24,6 +24,8 @@ export type TrajectoryData = {
     eyebrow: string;
     /** Título único da abertura; letras passam por trás da pessoa. */
     heading: string;
+    /** Palavra do título que fica atrás da pessoa (o resto passa por cima). */
+    headingBehind: string;
     title: string;
     portraitAlt: string;
     facts: { label: string; value: string }[];
@@ -67,6 +69,7 @@ const pt: TrajectoryData = {
   hero: {
     eyebrow: "Fundador / Trajetória",
     heading: "Do problema à solução em produção.",
+    headingBehind: "à",
     title: "José Luiz Mendes",
     portraitAlt: "José Luiz Mendes de casaco preto, parado numa faixa de pedestres molhada enquanto as pessoas passam",
     facts: [
@@ -226,6 +229,7 @@ const en: TrajectoryData = {
   hero: {
     eyebrow: "Founder / Background",
     heading: "From the problem to the fix in production.",
+    headingBehind: "to",
     title: "José Luiz Mendes",
     portraitAlt: "José Luiz Mendes in a black coat, standing still on a wet crosswalk as people walk past",
     facts: [

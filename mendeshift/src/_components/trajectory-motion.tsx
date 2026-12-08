@@ -65,6 +65,99 @@ const pinType = (): "fixed" | "transform" =>
   window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "transform" : "fixed";
 
 export function TrajectoryMotion() {
+  // Abertura: a palavra marcada (data-tj-behind) fica meio atrás de quem está na foto. O JS acha a borda
+  // da silhueta na altura da palavra (canal alfa do recorte), leva o centro da palavra até essa borda e
+  // limita o recorte a uma caixa em volta dela; o resto do título passa por cima da pessoa.
+  // Vale também com movimento reduzido. Sem JS: o recorte cobre tudo (as letras passam por trás).
+  useEffect(() => {
+    const photo = document.querySelector<HTMLElement>(".tj-hero-photo");
+    const word = photo?.querySelector<HTMLElement>("[data-tj-behind]");
+    const cut = photo?.querySelector<HTMLImageElement>(".tj-hero-cut");
+    const lead = photo?.querySelector<HTMLElement>(".tj-hero-lead");
+    if (!photo || !word || !cut) return;
+    let alpha: { data: Uint8ClampedArray; w: number; h: number; src: string } | null = null;
+    let alive = true;
+
+    const load = () =>
+      new Promise<void>((done) => {
+        const src = cut.currentSrc || cut.src;
+        if (alpha?.src === src) return done();
+        const img = new window.Image();
+        img.onload = () => {
+          const w = 960;
+          const h = Math.round((img.naturalHeight / img.naturalWidth) * w);
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext("2d", { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, w, h);
+            alpha = { data: ctx.getImageData(0, 0, w, h).data, w, h, src };
+          }
+          done();
+        };
+        img.onerror = () => done();
+        img.src = src;
+      });
+
+    // Borda esquerda da pessoa na altura y (px da cena), com object-fit: cover e o enquadramento do CSS.
+    const edgeAt = (y: number) => {
+      if (!alpha) return null;
+      const W = photo.clientWidth;
+      const H = photo.clientHeight;
+      const k = Math.max(W / alpha.w, H / alpha.h);
+      const [px, py] = getComputedStyle(cut).objectPosition.split(" ").map((v) => parseFloat(v) / 100);
+      const ox = (W - alpha.w * k) * (px ?? 0.5);
+      const oy = (H - alpha.h * k) * (py ?? 0.5);
+      const row = Math.round((y - oy) / k);
+      if (row < 0 || row >= alpha.h) return null;
+      for (let x = 0; x < alpha.w; x++) if ((alpha.data[(row * alpha.w + x) * 4 + 3] ?? 0) > 128) return ox + x * k;
+      return null;
+    };
+
+    const fit = async () => {
+      await load();
+      if (!alive) return;
+      word.style.translate = "";
+      const p = photo.getBoundingClientRect();
+      const dy = lead ? Number(gsap.getProperty(lead, "y")) || 0 : 0; // título já subiu na rolagem
+      let w = word.getBoundingClientRect();
+      // Borda mais à esquerda da pessoa em toda a altura da palavra: assim metade dela fica à vista
+      // mesmo onde a silhueta avança (queixo, ombro).
+      const y0 = w.top - dy - p.top;
+      const edges = [0.15, 0.35, 0.55, 0.75, 0.95].map((f) => edgeAt(y0 + w.height * f)).filter((e) => e !== null);
+      const edge = edges.length ? Math.min(...edges) : null;
+      if (edge !== null) {
+        // Centro da palavra na borda: metade fica à vista, metade atrás da pessoa. Sem sair da tela.
+        const dx = edge - (w.left - p.left + w.width / 2);
+        const min = p.left + 8 - w.left;
+        const max = p.right - 8 - w.right;
+        word.style.translate = `${Math.round(Math.min(max, Math.max(min, dx)))}px 0`;
+        w = word.getBoundingClientRect();
+      }
+      const pad = w.height * 0.08;
+      // Em cima sobra mais: o acento (à, é) sai da caixa da linha, que é curta (leading 0.8).
+      const top = Math.max(0, w.top - dy - p.top - w.height * 0.45);
+      const left = Math.max(0, w.left - p.left - pad);
+      const right = Math.max(0, p.right - w.right - pad);
+      const bottom = Math.max(0, p.bottom - (w.bottom - dy) - pad);
+      cut.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+    };
+    const run = () => void fit();
+    if (cut.complete) run();
+    else cut.addEventListener("load", run, { once: true });
+    void document.fonts?.ready.then(run);
+    ScrollTrigger.addEventListener("refresh", run);
+    window.addEventListener("resize", run);
+    return () => {
+      alive = false;
+      ScrollTrigger.removeEventListener("refresh", run);
+      window.removeEventListener("resize", run);
+      cut.style.removeProperty("clip-path");
+      word.style.removeProperty("translate");
+    };
+  }, []);
+
   useEffect(() => {
     const root = document.querySelector<HTMLElement>(".tj");
     if (!root) return;
