@@ -539,8 +539,7 @@
     "service_cta": "Related service: {service}"
   },
   "blog": {
-    "eyebrow": "Blog / Writing",
-    "title": "Writing",
+    "title": "Blog",
     "lead": "Notes on architecture, engineering and the things I'm learning — in public.",
     "read_more": "Read",
     "all_tag": "All",
@@ -551,7 +550,14 @@
     "recent_eyebrow": "Writing",
     "recent_title": "From the blog",
     "recent_lead": "Notes on architecture, engineering and what I'm learning.",
-    "recent_cta": "Read the blog"
+    "recent_cta": "Read the blog",
+    "filter_label": "Filter by topic",
+    "back_label": "Blog",
+    "meta_date": "Date",
+    "meta_reading": "Reading",
+    "meta_topics": "Topics",
+    "reading_min": "{n} min",
+    "toc_label": "In this post"
   },
   "portfolio": {
     "nav_label": "Main navigation",
