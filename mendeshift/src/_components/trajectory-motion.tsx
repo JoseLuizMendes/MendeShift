@@ -394,10 +394,36 @@ export function TrajectoryMotion() {
       const size = () => {
         next.style.setProperty("--w", `${nextStage.clientWidth}px`);
         next.style.setProperty("--h", `${window.innerHeight}px`);
-        // Cartão do tamanho do texto: altura do conteúdo como fração da tela.
-        cells.forEach((c) => {
+        // Cada cartão tem o tamanho do seu quadrado no estado em que aparece; o título cresce até o
+        // título e o texto ocuparem o quadrado inteiro, sem sobra no meio.
+        const W = nextStage.clientWidth;
+        const H = window.innerHeight;
+        cells.forEach((c, i) => {
+          const [x1, , x3, y1, y2] = K[i + 1] ?? K[0];
+          const left = i % 2 === 0;
+          const l = left ? 0 : desk ? x3 : x1;
+          const r = left ? (desk ? x1 : x3) : 1;
+          c.style.setProperty("--cwpx", `${((r - l) * W).toFixed(1)}px`);
+          c.style.setProperty("--chpx", `${((y2 - y1) * H).toFixed(1)}px`);
           const inner = c.firstElementChild as HTMLElement | null;
-          if (inner) c.style.setProperty("--hh", (inner.offsetHeight / window.innerHeight).toFixed(4));
+          const h3 = inner?.querySelector("h3");
+          const para = inner?.querySelector("p");
+          if (!inner || !h3 || !para) return;
+          const cs = getComputedStyle(inner);
+          const boxH = inner.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+          const boxW = inner.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          // Folga para o respiro das linhas (y1 e y2 oscilam) não cortar a última linha do texto.
+          const gap = Math.max(24, boxH * 0.08) + 0.03 * H;
+          let fs = boxW * 0.14;
+          for (let n = 0; n < 6; n++) {
+            h3.style.fontSize = `${fs.toFixed(1)}px`;
+            const free = boxH - para.offsetHeight - gap;
+            const ratio = free / h3.offsetHeight;
+            if (Math.abs(ratio - 1) < 0.03) break;
+            fs = Math.min(boxW * 0.3, fs * Math.sqrt(ratio));
+          }
+          // Nenhuma palavra do título pode passar da largura do quadrado.
+          while (h3.scrollWidth > boxW + 1 && fs > 16) h3.style.fontSize = `${(fs *= 0.95).toFixed(1)}px`;
         });
         gsap.set(next, { height: nextStage.offsetHeight + span() });
       };
@@ -487,7 +513,10 @@ export function TrajectoryMotion() {
         cardSplits.flat().forEach((sp) => sp.revert());
         scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
         ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
-        cells.forEach((c) => ["--o", "--q", "--hh"].forEach((p) => c.style.removeProperty(p)));
+        cells.forEach((c) => {
+          ["--o", "--q", "--cwpx", "--chpx"].forEach((p) => c.style.removeProperty(p));
+          c.querySelector("h3")?.style.removeProperty("font-size");
+        });
         gsap.set(next, { clearProps: "height" });
       };
     });

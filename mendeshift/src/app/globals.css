@@ -599,22 +599,26 @@ body:has(.tj-hero) .portfolio-header {
 .tj-cell { background: rgb(11 12 15 / .84); }
 .tj-cell-in { padding: 1.5rem; }
 @media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
-/* Com JS: cada cartão vai das linhas l, r e t (--y1) até a altura do próprio texto (--hh, medida
-   pelo JS). --o abre de baixo para cima, --q fecha de baixo para cima. */
+/* Com JS: cada cartão ocupa o quadrado inteiro da grade, entre as linhas l, r, t (--y1) e b (--y2).
+   O conteúdo tem o tamanho do quadrado no seu estado (--cwpx/--chpx) e o JS ajusta o título até
+   título e texto preencherem o quadrado. --o abre de baixo para cima, --q fecha de baixo para cima. */
 .tj-js .tj-cards { inset: 0; display: block; }
-.tj-js .tj-cell { --o: 0; --q: 0; --b: calc(var(--t) + var(--hh, .3));
+.tj-js .tj-cell { --o: 0; --q: 0; --b: var(--y2);
   position: absolute; inset: 0;
   clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
     calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
-.tj-js .tj-cell-in { position: absolute; left: 0; top: 0; width: var(--cw);
+.tj-js .tj-cell-in { position: absolute; left: 0; top: 0; container-type: size;
+  width: var(--cwpx); height: var(--chpx);
+  display: flex; flex-direction: column; justify-content: space-between; padding: clamp(1.25rem, 2.2vw, 2.5rem);
   transform: translate3d(calc(var(--l) * var(--w)), calc(var(--t) * var(--h)), 0); }
-.tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); --cw: 28vw; }
-.tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); --cw: 28vw; }
+.tj-js .tj-cell-in p { margin: 0; max-width: none; font-size: min(5.6cqw, 6cqh); line-height: 1.45; }
+.tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); }
+.tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); }
 @media (max-width: 1023px) {
   .tj-next { --y1: .62; --y2: .92; }
   .tj-meta { inset: 0 0 auto 0; flex-direction: column; padding-top: 4.75rem; }
-  .tj-cell-l { --r: var(--x3); --cw: 70vw; }
-  .tj-cell-r { --l: var(--x1); --cw: 70vw; }
+  .tj-cell-l { --r: var(--x3); }
+  .tj-cell-r { --l: var(--x1); }
 }
 
 /* Abertura: na tela em pé não há efeito de profundidade (o título fica embaixo, longe do rosto, e
