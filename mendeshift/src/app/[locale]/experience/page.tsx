@@ -129,7 +129,7 @@ export default async function ExperiencePage({ params }: Props) {
             <HeroArt name="founder-city" alt={d.hero.portraitAlt} className="tj-hero-img" />
             {/* Título único na frente da foto; o recorte da pessoa (mesma foto, só a silhueta) fica por cima
                 dele, então as letras que cruzam o corpo passam por trás: profundidade sem 3D. */}
-            <Container className="tj-hero-lead relative z-10 flex h-full items-start pt-[17svh] lg:items-center lg:pt-[12vh]">
+            <Container className="tj-hero-lead relative z-10 flex h-full items-end pb-[22svh] lg:items-center lg:pb-0 lg:pt-[12vh]">
               <p
                 className="tj-hero-word font-display text-[clamp(4rem,19vw,9rem)] uppercase leading-[0.8] tracking-tight text-foreground lg:text-[clamp(7rem,11.5vw,15rem)]"
                 data-tj-heading

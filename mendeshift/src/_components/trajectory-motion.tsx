@@ -118,7 +118,11 @@ export function TrajectoryMotion() {
     const fit = async () => {
       await load();
       if (!alive) return;
-      word.style.translate = "";
+      // O título inteiro anda (não só a palavra), para o espaço entre as palavras ficar igual.
+      const head = word.closest<HTMLElement>("[data-tj-heading]") ?? word;
+      head.style.translate = "";
+      // Tela em pé: sem efeito (o CSS esconde o recorte); o título fica longe do rosto.
+      if (getComputedStyle(cut).display === "none") return;
       const p = photo.getBoundingClientRect();
       const dy = lead ? Number(gsap.getProperty(lead, "y")) || 0 : 0; // título já subiu na rolagem
       let w = word.getBoundingClientRect();
@@ -128,11 +132,11 @@ export function TrajectoryMotion() {
       const edges = [0.15, 0.35, 0.55, 0.75, 0.95].map((f) => edgeAt(y0 + w.height * f)).filter((e) => e !== null);
       const edge = edges.length ? Math.min(...edges) : null;
       if (edge !== null) {
-        // Cerca de 2/3 da palavra à vista e o resto atrás da pessoa. Sem sair da tela.
+        // Cerca de 2/3 da palavra à vista e o resto atrás da pessoa. Deslocamento curto (até 8% da
+        // cena), para o título não fugir da margem.
         const dx = edge - (w.left - p.left + w.width * 0.68);
-        const min = p.left + 8 - w.left;
-        const max = p.right - 8 - w.right;
-        word.style.translate = `${Math.round(Math.min(max, Math.max(min, dx)))}px 0`;
+        const lim = p.width * 0.08;
+        head.style.translate = `${Math.round(Math.min(lim, Math.max(-lim, dx)))}px 0`;
         w = word.getBoundingClientRect();
       }
       const pad = w.height * 0.08;
@@ -154,7 +158,7 @@ export function TrajectoryMotion() {
       ScrollTrigger.removeEventListener("refresh", run);
       window.removeEventListener("resize", run);
       cut.style.removeProperty("clip-path");
-      word.style.removeProperty("translate");
+      word.closest<HTMLElement>("[data-tj-heading]")?.style.removeProperty("translate");
     };
   }, []);
 
