@@ -394,6 +394,11 @@ export function TrajectoryMotion() {
       const size = () => {
         next.style.setProperty("--w", `${nextStage.clientWidth}px`);
         next.style.setProperty("--h", `${window.innerHeight}px`);
+        // Cartão do tamanho do texto: altura do conteúdo como fração da tela.
+        cells.forEach((c) => {
+          const inner = c.firstElementChild as HTMLElement | null;
+          if (inner) c.style.setProperty("--hh", (inner.offsetHeight / window.innerHeight).toFixed(4));
+        });
         gsap.set(next, { height: nextStage.offsetHeight + span() });
       };
 
@@ -482,7 +487,7 @@ export function TrajectoryMotion() {
         cardSplits.flat().forEach((sp) => sp.revert());
         scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
         ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
-        cells.forEach((c) => ["--o", "--q"].forEach((p) => c.style.removeProperty(p)));
+        cells.forEach((c) => ["--o", "--q", "--hh"].forEach((p) => c.style.removeProperty(p)));
         gsap.set(next, { clearProps: "height" });
       };
     });
@@ -499,35 +504,37 @@ export function TrajectoryMotion() {
       cleanups.push(() => st.kill());
     });
 
-    // ---- Ferramentas: o nome da área desliza com a rolagem; as tecnologias entram em sequência
-    gsap.utils.toArray<HTMLElement>("[data-tj-stack]", root).forEach((row) => {
-      const label = row.querySelector<HTMLElement>("[data-tj-drift]");
-      const dir = Number(label?.dataset.tjDrift ?? 1);
-      if (label) {
-        gsap.fromTo(
-          label,
-          { xPercent: -8 * dir },
-          { xPercent: 8 * dir, ease: "none", scrollTrigger: { trigger: row, start: "top bottom", end: "bottom top", scrub: true } },
-        );
-      }
-      // As tecnologias andam no sentido contrário ao nome da área.
-      const items = row.querySelector<HTMLElement>("[data-tj-drift-items]");
-      if (items) {
-        const d2 = Number(items.dataset.tjDriftItems ?? -1);
-        gsap.fromTo(
-          items,
-          { x: -48 * d2 },
-          { x: 48 * d2, ease: "none", scrollTrigger: { trigger: row, start: "top bottom", end: "bottom top", scrub: true } },
-        );
-      }
-      const chips = row.querySelectorAll<HTMLElement>("[data-tj-chip]");
-      gsap.from(chips, {
-        y: 18,
-        opacity: 0,
-        duration: 0.6,
-        ease: "power3.out",
-        stagger: 0.05,
-        scrollTrigger: { trigger: row, start: "top 85%", once: true },
+    // ---- Ferramentas: a linha no centro da tela acende; o painel troca área e projetos com scramble
+    const toolRows = gsap.utils.toArray<HTMLElement>("[data-tj-row]", root);
+    const ix = (k: string) => root.querySelector<HTMLElement>(`[data-tj-ix="${k}"]`);
+    const usedBox = root.querySelector<HTMLElement>("[data-tj-ix-usedbox]");
+    const swap = (el: HTMLElement | null, text: string) => {
+      if (!el || el.textContent === text) return;
+      gsap.to(el, {
+        scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.8 },
+        duration: 0.4,
+        ease: "none",
+        overwrite: true,
+      });
+    };
+    toolRows.forEach((row) => {
+      const st = ScrollTrigger.create({
+        trigger: row,
+        start: "top 55%",
+        end: "bottom 55%",
+        onToggle: (self) => {
+          row.classList.toggle("is-on", self.isActive);
+          if (!self.isActive) return;
+          const used = row.dataset.used ?? "";
+          if (ix("n")) ix("n")!.textContent = row.dataset.n ?? "";
+          swap(ix("group"), row.dataset.group ?? "");
+          if (usedBox) usedBox.hidden = !used;
+          if (used) swap(ix("used"), used);
+        },
+      });
+      cleanups.push(() => {
+        st.kill();
+        row.classList.remove("is-on");
       });
     });
 

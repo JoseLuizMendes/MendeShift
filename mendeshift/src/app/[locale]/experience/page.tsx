@@ -12,7 +12,6 @@ import { pageMetadata } from "@/lib/metadata";
 import { ColophonSection } from "@/_components/colophon-section";
 import { TrajectoryMotion } from "@/_components/trajectory-motion";
 import { Container } from "@/_components/ui/container";
-import { Eyebrow } from "@/_components/ui/section";
 
 type Props = {
   params: Promise<{ locale: string }>;
@@ -40,23 +39,18 @@ function Title({ children, className = "" }: { children: React.ReactNode; classN
 
 /** Cabeçalho de seção: rótulo, título e frase no mesmo eixo, a margem esquerda do container. */
 function SectionHead({
-  eyebrow,
   period,
   title,
   statement,
 }: {
-  eyebrow: string;
   period?: string;
   title: string;
   statement?: string;
 }) {
   return (
     <header className="max-w-5xl">
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-        <Eyebrow>{eyebrow}</Eyebrow>
-        {period ? <p className="font-mono text-[11px] text-muted-foreground">{period}</p> : null}
-      </div>
-      <Title className="mt-6">{title}</Title>
+      {period ? <p className="mb-6 font-mono text-[11px] text-muted-foreground">{period}</p> : null}
+      <Title>{title}</Title>
       {statement ? (
         <p className="mt-8 max-w-3xl text-xl leading-snug sm:text-2xl md:text-3xl" data-tj-rise>
           {statement}
@@ -110,6 +104,18 @@ export default async function ExperiencePage({ params }: Props) {
   const { locale } = await params;
   const d = getTrajectory(locale);
   const all = getProjectsByLocale(locale);
+  // Índice de ferramentas: cada item do stack com os projetos deste site que o usam (sem a versão).
+  const bare = (t: string) => t.replace(/\s+\d+(\.\d+)*$/, "").toLowerCase();
+  const tools = d.stack.groups.flatMap((g) =>
+    g.items.map((name) => ({
+      name,
+      group: g.label,
+      used: d.projects.items
+        .map((it) => all.find((p) => p.slug === it.slug))
+        .filter((p) => p?.tech.some((t) => bare(t) === bare(name)))
+        .map((p) => p!.title),
+    })),
+  );
   const projects = d.projects.items.flatMap((item) => {
     const p = all.find((x) => x.slug === item.slug);
     return p ? [{ ...p, detail: item.detail }] : [];
@@ -156,7 +162,7 @@ export default async function ExperiencePage({ params }: Props) {
             a grade abre e fecha conforme a página anda). Sem JS, todas ficam abertas. */}
         <section className="tj-now py-24 md:py-32">
           <Container>
-            <SectionHead eyebrow={d.now.eyebrow} period={d.now.period} title={d.now.title} statement={d.now.statement} />
+            <SectionHead period={d.now.period} title={d.now.title} statement={d.now.statement} />
             <p className="mt-6 max-w-2xl text-sm leading-relaxed text-muted-foreground" data-tj-rise>
               {d.now.context}
             </p>
@@ -197,7 +203,7 @@ export default async function ExperiencePage({ params }: Props) {
         <section className="tj-tl overflow-x-clip py-24 md:py-32 lg:flex lg:min-h-[100svh] lg:flex-col lg:justify-center lg:py-20">
           <div className="tj-tl-stage">
             <Container>
-              <SectionHead eyebrow={d.timeline.eyebrow} title={d.timeline.title} />
+              <SectionHead title={d.timeline.title} />
             </Container>
             <Container className="mt-16 lg:mt-20">
               <ol className="tj-tl-track flex flex-col gap-14 lg:w-max lg:flex-row lg:gap-0">
@@ -226,7 +232,7 @@ export default async function ExperiencePage({ params }: Props) {
         {/* 03 PRODEST — índice preso à esquerda que acende o sistema em leitura; à direita, um sistema por vez. */}
         <section className="tj-prodest py-24 md:py-32">
           <Container>
-            <SectionHead eyebrow={d.prodest.eyebrow} period={d.prodest.period} title={d.prodest.title} statement={d.prodest.statement} />
+            <SectionHead period={d.prodest.period} title={d.prodest.title} statement={d.prodest.statement} />
             <div className="mt-16 grid gap-16 lg:mt-24 lg:grid-cols-12 lg:gap-8">
               <nav className="hidden lg:sticky lg:top-28 lg:col-span-4 lg:block lg:self-start" aria-label={d.prodest.title}>
                 <ol>
@@ -280,7 +286,7 @@ export default async function ExperiencePage({ params }: Props) {
         {/* 04 Projetos — no padrão do case em destaque da home (foto grande + texto), alternando o lado. */}
         <section id="projetos" className="scroll-mt-24 py-24 md:py-32">
           <Container>
-            <SectionHead eyebrow={d.projects.eyebrow} title={d.projects.title} statement={d.projects.lead} />
+            <SectionHead title={d.projects.title} statement={d.projects.lead} />
             <ul className="mt-16 grid gap-x-8 gap-y-12 md:grid-cols-2 lg:mt-20 lg:gap-y-16">
               {projects.map((p, i) => (
                 <li key={p.slug} className={`min-w-0 ${i % 2 ? "md:mt-28" : ""}`} data-tj-card>
@@ -315,29 +321,49 @@ export default async function ExperiencePage({ params }: Props) {
           </Container>
         </section>
 
-        {/* 05 Ferramentas — o nome da área em letra grande, deslizando com a rolagem; as tecnologias ao lado. */}
-        <section className="overflow-x-clip py-24 md:py-32">
+        {/* 05 Ferramentas — índice tipográfico: cada ferramenta em letra grande; a que está no centro da
+            tela acende e o painel ao lado mostra a área e os projetos deste site que a usam (projects.ts). */}
+        <section className="tj-index py-24 md:py-32">
           <Container>
-            <SectionHead eyebrow={d.stack.eyebrow} title={d.stack.title} />
-            <dl className="mt-16 space-y-12 lg:mt-24 lg:space-y-16">
-              {d.stack.groups.map((g, i) => (
-                <div key={g.label} className="grid gap-5 lg:grid-cols-12 lg:items-end lg:gap-8" data-tj-stack>
-                  <dt className="font-display text-5xl leading-[0.9] tracking-tight sm:text-6xl lg:col-span-6 xl:text-7xl" data-tj-drift={i % 2 ? -1 : 1}>
-                    {g.label}
-                  </dt>
-                  <dd className="lg:col-span-6">
-                    <ul className="flex flex-wrap gap-x-6 gap-y-3 text-base sm:text-lg" data-tj-drift-items={i % 2 ? 1 : -1}>
-                      {g.items.map((it) => (
-                        <li key={it} className="flex items-baseline gap-2" data-tj-chip>
-                          <span className="font-mono text-[10px] text-accent" aria-hidden="true">/</span>
-                          {it}
-                        </li>
-                      ))}
-                    </ul>
-                  </dd>
+            <SectionHead title={d.stack.title} />
+            <div className="mt-16 lg:mt-24 lg:grid lg:grid-cols-12 lg:gap-8">
+              <ol className="lg:col-span-8" data-tj-index>
+                {tools.map((t, i) => (
+                  <li
+                    key={t.name}
+                    className="tj-index-row pb-5 lg:pb-0"
+                    data-tj-row
+                    data-n={`${String(i + 1).padStart(2, "0")} / ${String(tools.length).padStart(2, "0")}`}
+                    data-group={t.group}
+                    data-used={t.used.join(" · ")}
+                  >
+                    <span className="block font-display text-[clamp(2.75rem,8vw,8rem)] uppercase leading-[0.95] tracking-tight">
+                      {t.name}
+                    </span>
+                    <span className="mt-1 block font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground lg:hidden">
+                      {t.group}
+                      {t.used.length ? ` · ${t.used.join(" · ")}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <aside className="hidden lg:col-span-4 lg:block" aria-hidden="true">
+                <div className="tj-index-panel sticky top-[38vh]">
+                  <p className="font-mono text-xs text-muted-foreground" data-tj-ix="n">
+                    01 / {String(tools.length).padStart(2, "0")}
+                  </p>
+                  <p className="mt-4 font-display text-4xl uppercase tracking-tight xl:text-5xl" data-tj-ix="group">
+                    {tools[0]?.group}
+                  </p>
+                  <div data-tj-ix-usedbox hidden={!tools[0]?.used.length}>
+                    <p className="mt-8 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">{d.stack.usedIn}</p>
+                    <p className="mt-2 text-lg" data-tj-ix="used">
+                      {tools[0]?.used.join(" · ")}
+                    </p>
+                  </div>
                 </div>
-              ))}
-            </dl>
+              </aside>
+            </div>
           </Container>
         </section>
 
@@ -369,7 +395,7 @@ export default async function ExperiencePage({ params }: Props) {
               )}
             </div>
             <div className="tj-meta">
-              <h2 id="tj-next-title" className="font-mono text-xs uppercase tracking-[0.3em] text-accent" data-tj-scramble>
+              <h2 id="tj-next-title" className="sr-only">
                 {d.next.eyebrow}
               </h2>
               <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground" data-tj-scramble>

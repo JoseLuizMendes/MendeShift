@@ -58,7 +58,7 @@ export type TrajectoryData = {
     open: string;
     self: string;
   };
-  stack: { eyebrow: string; title: string; groups: { label: string; items: string[] }[] };
+  stack: { eyebrow: string; title: string; usedIn: string; groups: { label: string; items: string[] }[] };
   /** Seção final: três cartões que se revezam na grade (esquerda, direita, esquerda). */
   next: { eyebrow: string; items: { title: string; text: string }[]; portraitAlt: string };
   actions: { projects: string; contact: string };
@@ -201,12 +201,13 @@ const pt: TrajectoryData = {
   },
   stack: {
     eyebrow: "05 / Ferramentas",
+    usedIn: "Usado em",
     title: "Com o que eu construo",
     groups: [
-      { label: "Front-end", items: ["React", "Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Vue.js"] },
+      { label: "Front-end", items: ["React", "Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Lenis", "Vue.js"] },
       { label: "Back-end", items: ["Node.js", "C# / .NET", "Java / Spring Boot", "APIs REST", "Zod"] },
       { label: "Dados", items: ["PostgreSQL", "SQL Server", "Prisma", "Drizzle"] },
-      { label: "Integrações", items: ["Protheus / ADVPL", "n8n", "Webhooks", "Mercado Pago", "Shopify"] },
+      { label: "Integrações", items: ["Protheus / ADVPL", "n8n", "Webhooks", "Mercado Pago", "Stripe", "Asaas", "Shopify"] },
       { label: "Qualidade", items: ["Vitest", "Jest", "Playwright", "SonarQube"] },
       { label: "Entrega", items: ["Docker", "CI/CD", "GitHub Actions", "Azure DevOps", "Vercel"] },
     ],
@@ -360,12 +361,13 @@ const en: TrajectoryData = {
   },
   stack: {
     eyebrow: "05 / Tools",
+    usedIn: "Used in",
     title: "What I build with",
     groups: [
-      { label: "Front-end", items: ["React", "Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Vue.js"] },
+      { label: "Front-end", items: ["React", "Next.js", "TypeScript", "Tailwind CSS", "GSAP", "Lenis", "Vue.js"] },
       { label: "Back-end", items: ["Node.js", "C# / .NET", "Java / Spring Boot", "REST APIs", "Zod"] },
       { label: "Data", items: ["PostgreSQL", "SQL Server", "Prisma", "Drizzle"] },
-      { label: "Integrations", items: ["Protheus / ADVPL", "n8n", "Webhooks", "Mercado Pago", "Shopify"] },
+      { label: "Integrations", items: ["Protheus / ADVPL", "n8n", "Webhooks", "Mercado Pago", "Stripe", "Asaas", "Shopify"] },
       { label: "Quality", items: ["Vitest", "Jest", "Playwright", "SonarQube"] },
       { label: "Delivery", items: ["Docker", "CI/CD", "GitHub Actions", "Azure DevOps", "Vercel"] },
     ],

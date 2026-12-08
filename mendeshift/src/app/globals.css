@@ -599,10 +599,10 @@ body:has(.tj-hero) .portfolio-header {
 .tj-cell { background: rgb(11 12 15 / .84); }
 .tj-cell-in { padding: 1.5rem; }
 @media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
-/* Com JS: cada cartão é a célula inteira entre as linhas l, r, t (--y1) e b (--y2), do tamanho do
-   quadrado da grade. --o abre de baixo para cima, --q fecha de baixo para cima. */
+/* Com JS: cada cartão vai das linhas l, r e t (--y1) até a altura do próprio texto (--hh, medida
+   pelo JS). --o abre de baixo para cima, --q fecha de baixo para cima. */
 .tj-js .tj-cards { inset: 0; display: block; }
-.tj-js .tj-cell { --o: 0; --q: 0; --b: var(--y2);
+.tj-js .tj-cell { --o: 0; --q: 0; --b: calc(var(--t) + var(--hh, .3));
   position: absolute; inset: 0;
   clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
     calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
@@ -622,3 +622,8 @@ body:has(.tj-hero) .portfolio-header {
 /* inline-block: a divisão do título em linhas (SplitText) mantém a palavra inteira e medível. */
 [data-tj-behind] { display: inline-block; }
 @media (max-aspect-ratio: 1/1) { .tj-hero-cut { display: none; } }
+
+/* Índice de ferramentas: sem JS, tudo legível; com JS, só a linha no centro acende e avança um pouco. */
+.tj-js .tj-index-row { opacity: .18; transition: opacity .35s ease, transform .5s cubic-bezier(.22,1,.36,1); }
+.tj-js .tj-index-row.is-on { opacity: 1; transform: translateX(clamp(.75rem, 2vw, 2rem)); }
+@media (prefers-reduced-motion: reduce) { .tj-js .tj-index-row.is-on { transform: none; } }
