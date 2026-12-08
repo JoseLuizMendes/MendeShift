@@ -28,7 +28,7 @@ function postSchema(lang: "pt" | "en") {
       slug: {
         label: pt ? "Pasta" : "Folder",
         description: pt
-          ? "Nome da pasta em content/blog. Use o mesmo nos dois idiomas."
+          ? "Nome da pasta em content/blog. Use o mesmo nos dois idiomas. Ao salvar só em PT, o rascunho EN é criado sozinho."
           : "Folder name in content/blog. Use the same one in both languages.",
       },
     }),
@@ -51,7 +51,17 @@ function postSchema(lang: "pt" | "en") {
       label: pt ? "Rascunho (não aparece no site)" : "Draft (hidden on the site)",
       defaultValue: false,
     }),
-    content: fields.mdx({ label: pt ? "Texto" : "Body" }),
+    content: fields.mdx({
+      label: pt ? "Texto" : "Body",
+      options: {
+        // Intertítulos h2 viram o índice da lateral; h3 para subtópicos.
+        heading: [2, 3],
+        // O corpo do post não tem estilo de tabela.
+        table: false,
+        // Imagens enviadas pelo painel vão para public/blog-media.
+        image: { directory: "public/blog-media", publicPath: "/blog-media/" },
+      },
+    }),
   };
 }
 
@@ -59,13 +69,17 @@ export default config({
   storage: useGitHub
     ? { kind: "github", repo: "JoseLuizMendes/MendeShift", pathPrefix: "mendeshift" }
     : { kind: "local" },
-  ui: { brand: { name: "MendeShift" } },
+  ui: {
+    brand: { name: "MendeShift" },
+    navigation: { Blog: ["postsPt", "postsEn"] },
+  },
   collections: {
     postsPt: collection({
       label: "Blog (PT)",
       path: "content/blog/*/pt",
       slugField: "title",
       format: { contentField: "content" },
+      entryLayout: "content",
       columns: ["date"],
       schema: postSchema("pt"),
     }),
@@ -74,6 +88,7 @@ export default config({
       path: "content/blog/*/en",
       slugField: "title",
       format: { contentField: "content" },
+      entryLayout: "content",
       columns: ["date"],
       schema: postSchema("en"),
     }),
