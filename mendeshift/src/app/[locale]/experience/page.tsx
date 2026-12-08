@@ -375,10 +375,10 @@ export default async function ExperiencePage({ params }: Props) {
         <div className="tj-next">
           <section className="tj-next-stage relative overflow-hidden" aria-labelledby="tj-next-title">
             <Image
-              src="/portfolio/founder-footer.webp"
+              src="/portfolio/founder-studio.avif"
               alt={d.next.portraitAlt}
               fill
-              sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
+              sizes="(max-aspect-ratio: 2000/1116) 180svh, 100vw"
               className="object-cover object-[45%_center] lg:object-right"
             />
             <div className="tj-grid" aria-hidden="true">
