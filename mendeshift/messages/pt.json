@@ -539,11 +539,10 @@
     "service_cta": "Serviço relacionado: {service}"
   },
   "blog": {
-    "eyebrow": "Blog / Escritos",
-    "title": "Escritos",
+    "title": "Blog",
     "lead": "Notas sobre arquitetura, engenharia e o que estou aprendendo — em público.",
     "read_more": "Ler",
-    "all_tag": "Todas",
+    "all_tag": "Todos",
     "empty": "Ainda sem posts — em breve.",
     "back": "← Todos os posts",
     "home": "Home",
@@ -551,7 +550,14 @@
     "recent_eyebrow": "Escritos",
     "recent_title": "Do blog",
     "recent_lead": "Notas sobre arquitetura, engenharia e o que estou aprendendo.",
-    "recent_cta": "Ler o blog"
+    "recent_cta": "Ler o blog",
+    "filter_label": "Filtrar por assunto",
+    "back_label": "Blog",
+    "meta_date": "Data",
+    "meta_reading": "Leitura",
+    "meta_topics": "Assuntos",
+    "reading_min": "{n} min",
+    "toc_label": "Neste texto"
   },
   "portfolio": {
     "nav_label": "Navegação principal",
