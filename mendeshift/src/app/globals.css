@@ -725,7 +725,7 @@ body:has(.blog-hero) .portfolio-header {
 .blog-row-arrow { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 16px; height: 16px; color: var(--muted-foreground); transition: transform .35s cubic-bezier(0.22, 1, 0.36, 1), color .3s; }
 .blog-row-link:hover { background: linear-gradient(90deg, color-mix(in oklab, var(--foreground) 2.5%, transparent), transparent); }
 .blog-row-link:hover .blog-row-title { color: #fff; }
-.blog-row-link:hover .blog-row-arrow { color: var(--foreground); transform: rotate(45deg); }
+.blog-row-link:hover .blog-row-arrow, .blog-row-link:focus-visible .blog-row-arrow { color: var(--accent); transform: rotate(45deg); }
 .blog-row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .blog-empty { padding: 2rem var(--portfolio-mobile-gutter); font: 400 .875rem/1.6 var(--font-mono), monospace; color: var(--muted-foreground); }
 @media (min-width: 768px) {
@@ -737,7 +737,9 @@ body:has(.blog-hero) .portfolio-header {
   .blog-row-arrow { grid-column: 3; grid-row: 1; align-self: start; width: 24px; height: 24px; margin-top: .375rem; }
 }
 @media (min-width: 1024px) {
-  .blog-row-link { padding-inline: 0; }
+  /* A linha ocupa a coluna inteira (o hover vai de uma linha da grade à outra); o respiro fica dentro dela. */
+  .blog-grid:has(.blog-rows) .blog-grid-main { padding-inline: 0; }
+  .blog-row-link { padding-inline: 3.5rem; }
 }
 .blog-row.is-pending { transform: translateY(1.5rem); opacity: 0; }
 .blog-row.is-in { transform: none; opacity: 1; transition: transform .8s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 90ms), opacity .8s calc(var(--i, 0) * 90ms); }
@@ -777,3 +779,7 @@ body:has(.blog-hero) .portfolio-header {
 }
 .blog-rows-home { border-top: 1px solid var(--border); }
 .blog-rows-home .blog-row-link { padding-inline: 0; }
+@media (min-width: 768px) {
+  .blog-rows-home { margin-inline: -1.5rem; }
+  .blog-rows-home .blog-row-link { padding-inline: 1.5rem; }
+}
