@@ -22,9 +22,10 @@ import { useEffect } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
+import { ScrambleTextPlugin } from "gsap/ScrambleTextPlugin";
 import { prefersReducedMotion, whenNear } from "@/lib/motion";
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
+gsap.registerPlugin(ScrollTrigger, SplitText, ScrambleTextPlugin);
 
 type Wipe = { stagger: number; fill: number; reveal: number; rtl?: boolean };
 
@@ -274,6 +275,74 @@ export function TrajectoryMotion() {
       return () => {
         ScrollTrigger.removeEventListener("refreshInit", size);
         gsap.set(tl, { clearProps: "height" });
+      };
+    });
+
+    // ---- 06 Para onde vou: grade viva (molde Longbow). A cena fica presa por sticky; a rolagem move
+    // as linhas (esticam e encolhem), abre os painéis de baixo para cima e revela os textos.
+    const next = root.querySelector<HTMLElement>(".tj-next");
+    const nextStage = next?.querySelector<HTMLElement>(".tj-next-stage");
+    mm.add(ALL, () => {
+      if (!next || !nextStage) return;
+      const cells = gsap.utils.toArray<HTMLElement>("[data-tj-cell]", next);
+      const scrambles = gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next);
+      const ups = gsap.utils.toArray<HTMLElement>("[data-tj-up]", next);
+      const span = () => window.innerHeight * 1.6;
+      const size = () => {
+        next.style.setProperty("--w", `${nextStage.clientWidth}px`);
+        next.style.setProperty("--h", `${window.innerHeight}px`);
+        gsap.set(next, { height: nextStage.offsetHeight + span() });
+      };
+      size();
+      ScrollTrigger.addEventListener("refreshInit", size);
+
+      const cs = getComputedStyle(next);
+      const y1 = parseFloat(cs.getPropertyValue("--y1"));
+      const y2 = parseFloat(cs.getPropertyValue("--y2"));
+      const st = { x1: 0.25, x2: 0.5, x3: 0.75, y1, y2, oa: 0, ob: 0, oc: 0 };
+      const apply = () => {
+        (["x1", "x2", "x3", "y1", "y2"] as const).forEach((k) => next.style.setProperty(`--${k}`, String(st[k])));
+        [st.oa, st.ob, st.oc].forEach((o, i) => cells[i]?.style.setProperty("--o", String(o)));
+      };
+      apply();
+
+      const texts = scrambles.map((el) => el.textContent ?? "");
+      scrambles.forEach((el) => (el.textContent = "\u00a0"));
+      const splits = ups.map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "auto" }));
+      const upLines = splits.map((sp) => sp.lines);
+      upLines.forEach((ls) => gsap.set(ls, { yPercent: 110 }));
+
+      const scrambleIn = (i: number) =>
+        gsap.to(scrambles[i] ?? {}, {
+          scrambleText: { text: texts[i] ?? "", chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.6 },
+          duration: 0.6,
+          ease: "none",
+        });
+
+      const tlx = gsap
+        .timeline({
+          defaults: { ease: "power2.inOut" },
+          onUpdate: apply,
+          scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: 0.6, invalidateOnRefresh: true },
+        })
+        .to(st, { x1: 0.2, x2: 0.46, x3: 0.72, y1: y1 - 0.04, y2: y2 - 0.04, oa: 1, duration: 1 })
+        .add(scrambleIn(0), 0.35)
+        .add(scrambleIn(1), 0.55)
+        .to(st, { ob: 1, duration: 0.8 })
+        .to(upLines[0] ?? [], { yPercent: 0, stagger: 0.08, duration: 0.7, ease: "power3.out" }, "<0.25")
+        .to(st, { x1: 0.28, x2: 0.55, x3: 0.7, y1, y2, oc: 1, duration: 1 })
+        .to(upLines[1] ?? [], { yPercent: 0, stagger: 0.05, duration: 0.6, ease: "power3.out" }, "<0.35")
+        .to({}, { duration: 0.4 });
+
+      return () => {
+        tlx.scrollTrigger?.kill();
+        tlx.kill();
+        ScrollTrigger.removeEventListener("refreshInit", size);
+        splits.forEach((sp) => sp.revert());
+        scrambles.forEach((el, i) => (el.textContent = texts[i] ?? ""));
+        ["--w", "--h", "--x1", "--x2", "--x3", "--y1", "--y2"].forEach((p) => next.style.removeProperty(p));
+        cells.forEach((c) => c.style.removeProperty("--o"));
+        gsap.set(next, { clearProps: "height" });
       };
     });
 

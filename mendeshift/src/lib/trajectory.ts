@@ -22,10 +22,9 @@ export type System = {
 export type TrajectoryData = {
   hero: {
     eyebrow: string;
-    /** Frase de abertura, em branco, acima do parágrafo. */
+    /** Título único da abertura; letras passam por trás da pessoa. */
     heading: string;
     title: string;
-    lead: string;
     portraitAlt: string;
     facts: { label: string; value: string }[];
     /** Título gigante, já quebrado em linhas (a animação move linha a linha). */
@@ -68,10 +67,9 @@ const pt: TrajectoryData = {
     eyebrow: "Fundador / Trajetória",
     heading: "Do problema à solução em produção.",
     title: "José Luiz Mendes",
-    lead: "Engenheiro de software. Na TOTVS, cuido de uma plataforma de logística em produção. No MendeShift, desenho e construo sites e sistemas web de ponta a ponta.",
     portraitAlt: "José Luiz Mendes de suéter preto, braços cruzados sobre a mesa, olhando para o lado",
     facts: [
-      { label: "Hoje", value: "TOTVS · MendeShift" },
+      { label: "Hoje", value: "MendeShift" },
       { label: "Base", value: "Vitória, ES" },
       { label: "Desde", value: "2024" },
     ],
@@ -225,10 +223,9 @@ const en: TrajectoryData = {
     eyebrow: "Founder / Background",
     heading: "From the problem to the fix in production.",
     title: "José Luiz Mendes",
-    lead: "Software engineer. At TOTVS, I run a logistics platform in production. At MendeShift, I design and build websites and web systems end to end.",
     portraitAlt: "José Luiz Mendes in a black sweater, arms crossed on the table, looking aside",
     facts: [
-      { label: "Now", value: "TOTVS · MendeShift" },
+      { label: "Now", value: "MendeShift" },
       { label: "Based in", value: "Vitória, Brazil" },
       { label: "Since", value: "2024" },
     ],

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -134,19 +135,26 @@ export default async function ExperiencePage({ params }: Props) {
               preload
               fetchPriority="high"
             />
-            {/* Abaixo do lg o texto fica embaixo, em cima das mãos: o degradê segura a leitura. */}
-            <div className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-background via-background/75 to-transparent lg:hidden" aria-hidden="true" />
-            <Container className="relative z-10 flex h-full flex-col justify-end pb-24 lg:justify-center lg:pb-0">
-              <div className="tj-hero-lead max-w-sm xl:max-w-md">
-                <p className="font-display text-4xl leading-[0.95] tracking-tight text-foreground sm:text-5xl" data-tj-heading>
-                  {d.hero.heading}
-                </p>
-                <p className="mt-5 text-base leading-snug sm:text-lg" data-tj-wipe>
-                  {d.hero.lead}
-                </p>
-              </div>
+            {/* Título único na frente da foto; o recorte da pessoa (mesma foto, só a silhueta) fica por cima
+                dele, então as letras que cruzam o corpo passam por trás: profundidade sem 3D. */}
+            <Container className="tj-hero-lead relative z-10 flex h-full items-start pt-[17svh] lg:items-center lg:pt-[12vh]">
+              <p
+                className="tj-hero-word font-display text-[clamp(4rem,19vw,9rem)] uppercase leading-[0.8] tracking-tight text-foreground lg:text-[clamp(7rem,11.5vw,15rem)]"
+                data-tj-heading
+              >
+                {d.hero.heading}
+              </p>
             </Container>
-            <Container className="absolute inset-x-0 bottom-0 z-10 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
+            <Image
+              src="/portfolio/founder-hero-cut.webp"
+              alt=""
+              aria-hidden="true"
+              fill
+              sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
+              className="tj-hero-img tj-hero-cut pointer-events-none z-20 object-cover object-[70%_30%] lg:object-[85%_35%]"
+              preload
+            />
+            <Container className="absolute inset-x-0 bottom-0 z-30 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
               <span>{d.hero.scroll}</span>
               <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
             </Container>
@@ -353,29 +361,58 @@ export default async function ExperiencePage({ params }: Props) {
           </Container>
         </section>
 
-        {/* 06 Para onde vou — foto de ponta a ponta, texto no lado livre (foto nova: prompt em
-            Life_Mode, MendeShift/12-Prompts-Fotos-Experience.md). */}
-        <section className="tj-next relative flex min-h-[100svh] items-end overflow-hidden">
-          <Image
-            src="/portfolio/founder-footer.webp"
-            alt={d.next.portraitAlt}
-            fill
-            sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
-            className="object-cover object-[45%_center] lg:object-right"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-transparent lg:bg-gradient-to-r lg:via-background/40" aria-hidden="true" />
-          <Container className="relative z-10 w-full pt-48 pb-16 lg:pb-24">
-            <div className="max-w-xl">
-              <Eyebrow>{d.next.eyebrow}</Eyebrow>
-              <h2 className="mt-6 font-display text-5xl tracking-tight md:text-6xl lg:text-7xl" data-tj-lines>
-                {d.next.title}
-              </h2>
-              <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground" data-tj-rise>
-                {d.next.text}
-              </p>
+        {/* 06 Para onde vou — grade viva no molde do Longbow (#32, medido em db-longbow.webflow.io em
+            2026-12-08): linhas de 4 colunas com cruzes nos encontros, que esticam e encolhem com a rolagem;
+            painéis que nascem de baixo dentro das células, texto mono que se decifra e título que sobe.
+            A foto fica na camada de fundo; os painéis cobrem de leve, longe do rosto. Sem JS: tudo aberto. */}
+        <div className="tj-next">
+          <section className="tj-next-stage relative overflow-hidden" aria-labelledby="tj-next-title">
+            <Image
+              src="/portfolio/founder-footer.webp"
+              alt={d.next.portraitAlt}
+              fill
+              sizes="(max-aspect-ratio: 3840/2143) 180svh, 100vw"
+              className="object-cover object-[45%_center] lg:object-right"
+            />
+            <div className="tj-grid" aria-hidden="true">
+              {["--x1", "--x2", "--x3"].map((v) => (
+                <span key={v} className="tj-gl tj-gl-v" style={{ "--x": `var(${v})` } as CSSProperties} />
+              ))}
+              {["--y1", "--y2"].map((v) => (
+                <span key={v} className="tj-gl tj-gl-h" style={{ "--y": `var(${v})` } as CSSProperties} />
+              ))}
+              {["--x1", "--x2", "--x3"].flatMap((x) =>
+                ["--y1", "--y2"].map((y) => (
+                  <span key={x + y} className="tj-gx" style={{ "--x": `var(${x})`, "--y": `var(${y})` } as CSSProperties} />
+                )),
+              )}
             </div>
-          </Container>
-        </section>
+            <div className="tj-cell tj-cell-a" data-tj-cell>
+              <div className="tj-cell-in">
+                <p className="font-mono text-xs uppercase tracking-[0.3em] text-accent" data-tj-scramble>
+                  {d.next.eyebrow}
+                </p>
+                <p className="mt-4 font-mono text-[11px] uppercase leading-relaxed tracking-[0.2em] text-muted-foreground" data-tj-scramble>
+                  {d.hero.facts.map((f) => f.value).join(" · ")}
+                </p>
+              </div>
+            </div>
+            <div className="tj-cell tj-cell-b" data-tj-cell>
+              <div className="tj-cell-in">
+                <h2 id="tj-next-title" className="font-display text-5xl leading-[0.9] tracking-tight md:text-6xl xl:text-7xl" data-tj-up>
+                  {d.next.title}
+                </h2>
+              </div>
+            </div>
+            <div className="tj-cell tj-cell-c" data-tj-cell>
+              <div className="tj-cell-in">
+                <p className="text-sm leading-relaxed text-muted-foreground lg:text-base" data-tj-up>
+                  {d.next.text}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
 
         <TrajectoryMotion />
         <ColophonSection />
