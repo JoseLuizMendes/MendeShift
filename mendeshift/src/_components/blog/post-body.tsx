@@ -3,6 +3,8 @@ import Link from "next/link";
 import { MDXRemote } from "next-mdx-remote/rsc";
 import rehypePrettyCode, { type Options } from "rehype-pretty-code";
 
+import { headingId } from "@/lib/blog";
+
 /**
  * Render do corpo MDX de um post — Server Component assíncrono.
  *
@@ -42,31 +44,32 @@ const prettyCodeOptions: Options = {
 const components = {
   h2: (props: ComponentPropsWithoutRef<"h2">) => (
     <h2
-      className="mt-14 mb-4 font-display text-2xl tracking-tight text-foreground sm:text-3xl"
+      id={typeof props.children === "string" ? headingId(props.children) : undefined}
+      className="mt-14 mb-4 scroll-mt-28 font-display text-3xl text-foreground sm:text-4xl"
       {...props}
     />
   ),
   h3: (props: ComponentPropsWithoutRef<"h3">) => (
     <h3
-      className="mt-10 mb-3 font-display text-xl tracking-tight text-foreground"
+      className="mt-10 mb-3 font-display text-2xl text-foreground"
       {...props}
     />
   ),
   p: (props: ComponentPropsWithoutRef<"p">) => (
     <p
-      className="my-5 font-mono text-sm leading-relaxed text-muted-foreground"
+      className="my-5 font-mono text-[15px] leading-[1.85] text-foreground/85"
       {...props}
     />
   ),
   ul: (props: ComponentPropsWithoutRef<"ul">) => (
     <ul
-      className="my-5 list-disc space-y-2 pl-5 font-mono text-sm leading-relaxed text-muted-foreground marker:text-accent"
+      className="my-5 list-disc space-y-2 pl-5 font-mono text-[15px] leading-[1.85] text-foreground/85 marker:text-muted-foreground"
       {...props}
     />
   ),
   ol: (props: ComponentPropsWithoutRef<"ol">) => (
     <ol
-      className="my-5 list-decimal space-y-2 pl-5 font-mono text-sm leading-relaxed text-muted-foreground marker:text-accent"
+      className="my-5 list-decimal space-y-2 pl-5 font-mono text-[15px] leading-[1.85] text-foreground/85 marker:text-muted-foreground"
       {...props}
     />
   ),
@@ -75,7 +78,7 @@ const components = {
   ),
   blockquote: (props: ComponentPropsWithoutRef<"blockquote">) => (
     <blockquote
-      className="my-8 border-l-2 border-accent/60 pl-5 font-display text-xl italic tracking-tight text-foreground/90"
+      className="my-8 border-l border-foreground/30 pl-5 font-mono text-[15px] leading-[1.85] text-foreground"
       {...props}
     />
   ),
@@ -86,7 +89,7 @@ const components = {
   a: ({ href = "", ...props }: ComponentPropsWithoutRef<"a">) => {
     const isInternal = href.startsWith("/") || href.startsWith("#");
     const cls =
-      "text-accent underline decoration-accent/40 underline-offset-4 transition-colors hover:decoration-accent";
+      "text-foreground underline decoration-accent underline-offset-4 transition-colors hover:text-accent";
     if (isInternal) {
       return <Link href={href} className={cls} {...props} />;
     }
@@ -106,7 +109,7 @@ const components = {
 
 export async function PostBody({ source }: { source: string }) {
   return (
-    <div className="prose-blog max-w-none">
+    <div className="prose-blog max-w-none" data-article-body>
       <MDXRemote
         source={source}
         components={components}
