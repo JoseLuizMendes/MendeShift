@@ -70,6 +70,32 @@ export interface LoadedPost {
 export interface PostSummary extends PostFrontmatter {
   folderId: string;
   locale: Locale;
+  /** Minutos de leitura (~200 palavras por minuto, mínimo 1). */
+  readingMinutes: number;
+}
+
+/** Minutos de leitura de um corpo MDX (~200 palavras por minuto). */
+export function readingMinutes(content: string): number {
+  const words = content.replace(/```[\s\S]*?```/g, " ").split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+/** Id de âncora de um subtítulo ("O intervalo…" → "o-intervalo"). */
+export function headingId(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+/** Subtítulos de nível 2 do corpo, na ordem, para o sumário do artigo. */
+export function postHeadings(content: string): { id: string; text: string }[] {
+  return [...content.matchAll(/^## +(.+)$/gm)].map((m) => {
+    const text = m[1].trim();
+    return { id: headingId(text), text };
+  });
 }
 
 export interface PostResult {
@@ -155,6 +181,7 @@ export function listPostsFromIndex(
       ...post.frontmatter,
       folderId: post.folderId,
       locale: post.locale,
+      readingMinutes: readingMinutes(post.content),
     }));
 }
 
