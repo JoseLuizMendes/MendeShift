@@ -35,10 +35,14 @@ export const frontmatterSchema = z.object({
     .regex(KEBAB, "slug deve ser kebab-case (a-z, 0-9, hífens)"),
   title: z.string().min(1),
   description: z.string().min(1),
-  date: z
-    .string()
-    .regex(ISO_DATE, "date deve estar no formato YYYY-MM-DD")
-    .refine(isRealDate, "date não é uma data válida"),
+  // O painel (Keystatic) grava a data sem aspas; o YAML a lê como Date.
+  date: z.preprocess(
+    (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : v),
+    z
+      .string()
+      .regex(ISO_DATE, "date deve estar no formato YYYY-MM-DD")
+      .refine(isRealDate, "date não é uma data válida"),
+  ),
   tags: z
     .array(z.string())
     .default([])
