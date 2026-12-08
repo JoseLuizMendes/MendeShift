@@ -121,13 +121,14 @@ export function TrajectoryMotion() {
     };
 
     const fit = async () => {
-      await load();
-      if (!alive) return;
       // O título inteiro anda (não só a palavra), para o espaço entre as palavras ficar igual.
       const head = word.closest<HTMLElement>("[data-tj-heading]") ?? word;
       head.style.translate = "";
-      // Tela em pé: sem efeito (o CSS esconde o recorte); o título fica longe do rosto.
+      // Tela em pé: sem efeito (o CSS esconde o recorte); o título fica longe do rosto. Checado antes
+      // de ler o recorte, para o celular não baixar nem decodificar a imagem à toa.
       if (getComputedStyle(cut).display === "none") return;
+      await load();
+      if (!alive) return;
       const p = photo.getBoundingClientRect();
       const dy = lead ? Number(gsap.getProperty(lead, "y")) || 0 : 0; // título já subiu na rolagem
       let w = word.getBoundingClientRect();
@@ -185,473 +186,496 @@ export function TrajectoryMotion() {
       () => splits.forEach((s) => s.revert()),
     ];
 
-    // ---- Abertura
-    const hero = root.querySelector<HTMLElement>(".tj-hero");
-    const photo = hero?.querySelector<HTMLElement>(".tj-hero-photo");
-    const panel = hero?.querySelector<HTMLElement>(".tj-hero-panel");
-    const band = hero?.querySelector<HTMLElement>(".tj-hero-band");
-    const title = hero?.querySelector<HTMLElement>(".tj-hero-title");
-    const portal = hero?.querySelector<HTMLElement>(".tj-portal");
-    const leadBox = hero?.querySelector<HTMLElement>(".tj-hero-lead");
-    const lines = hero ? gsap.utils.toArray<HTMLElement>(".tj-hero-line", hero) : [];
-    const firstSection = hero?.nextElementSibling as HTMLElement | null;
+    // Montagem em etapas: a abertura entra já; o resto vem em tarefas curtas, uma por seção, para o
+    // navegador pintar e responder ao toque entre elas (sem uma tarefa longa travando a primeira tela).
+    let alive = true;
+    const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+    void (async () => {
+      // ---- Abertura
+      const hero = root.querySelector<HTMLElement>(".tj-hero");
+      const photo = hero?.querySelector<HTMLElement>(".tj-hero-photo");
+      const panel = hero?.querySelector<HTMLElement>(".tj-hero-panel");
+      const band = hero?.querySelector<HTMLElement>(".tj-hero-band");
+      const title = hero?.querySelector<HTMLElement>(".tj-hero-title");
+      const portal = hero?.querySelector<HTMLElement>(".tj-portal");
+      const leadBox = hero?.querySelector<HTMLElement>(".tj-hero-lead");
+      const lines = hero ? gsap.utils.toArray<HTMLElement>(".tj-hero-line", hero) : [];
+      const firstSection = hero?.nextElementSibling as HTMLElement | null;
 
-    const heading = hero?.querySelector<HTMLElement>("[data-tj-heading]");
-    if (heading) {
-      const split = SplitText.create(heading, { type: "lines", aria: "auto" });
-      splits.push(split);
-      buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 }).delay(0.15).play();
-    }
-    const lead = hero?.querySelector<HTMLElement>("[data-tj-wipe]");
-    if (lead) {
-      const split = SplitText.create(lead, { type: "lines", aria: "auto" });
-      splits.push(split);
-      buildWipe(split.lines, { stagger: 0.035, fill: 0.2, reveal: 0.25, rtl: true }).delay(0.45).play();
-    }
-
-    // ---- TOTVS: linhas que abrem uma de cada vez
-    const results = root.querySelector<HTMLElement>("[data-tj-results]");
-    const rows = results ? gsap.utils.toArray<HTMLElement>("[data-tj-result]", results) : [];
-    const bodies = rows.flatMap((r) => {
-      const b = r.querySelector<HTMLElement>("[data-tj-body]");
-      return b ? [b] : [];
-    });
-
-    // ---- Linha do tempo
-    const tl = root.querySelector<HTMLElement>(".tj-tl");
-    const track = tl?.querySelector<HTMLElement>(".tj-tl-track");
-
-    mm.add(ALL, () => {
-      if (hero && photo && panel && band && title && leadBox && firstSection) {
-        const H = () => photo.offsetHeight;
-        const B = () => band.offsetHeight;
-        // Folga abaixo da abertura: no celular a barra do navegador some durante a rolagem e a tela
-        // cresce, mas a abertura presa guarda a altura antiga. Sem a folga, a página aparece no rodapé.
-        const X = () => Math.round(window.innerHeight * 0.3);
-        // O painel ocupa a cena inteira, com o título no pé; o recorte mostra só a faixa do título.
-        gsap.set(hero, { position: "relative", zIndex: 10 });
-        gsap.set(panel, {
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: () => -X(),
-          paddingBottom: X,
-          zIndex: 20,
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-end",
-        });
-        // As linhas começam afastadas uma altura de linha cada (no celular a fonte é menor).
-        gsap.set(lines, { y: (i) => -(lines.length - i) * (lines[0]?.offsetHeight ?? 78) });
-        // A seção 01 fica atrás da abertura presa, já no lugar: quando a letra cobre a tela,
-        // a abertura some e o conteúdo aparece na hora (sem tela vazia entre a letra e a seção).
-        gsap.set(firstSection, { position: "relative", zIndex: 0, marginTop: () => -H() });
-
-        // Origem do zoom: centro do traço do "i" (offsets não sofrem com transform).
-        const line = portal?.parentElement;
-        const origin = () =>
-          portal && line
-            ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.6}px`
-            : "50% 50%";
-        // Escala mínima para o traço (≈ metade da largura da letra) cobrir a tela a partir do ponto de
-        // origem: escala além disso é tela preta redesenhada à toa (no celular chegava a 489x e travava).
-        const zoom = () => {
-          if (!portal || !line) return 1;
-          const r = portal.getBoundingClientRect();
-          const cx = r.left + r.width / 2;
-          const reach = Math.max(cx, window.innerWidth - cx);
-          return (1.8 * reach) / (portal.offsetWidth * 0.25);
-        };
-
-        gsap
-          .timeline({
-            defaults: { ease: "none" },
-            scrollTrigger: { trigger: hero, start: "top top", end: () => (isTouch() ? "+=260%" : "+=200%"), pin: true, pinType: pinType(), scrub: scrubFor(true), invalidateOnRefresh: true },
-          })
-          .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
-          .fromTo(
-            panel,
-            { clipPath: () => `inset(${H()}px 0px ${X()}px 0px)` },
-            { clipPath: () => `inset(${H() - B()}px 0px ${X()}px 0px)`, duration: 1.1, ease: "power3.out" },
-            0.12,
-          )
-          .fromTo(band, { y: () => B() * 0.5 }, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-          .to(lines, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
-          .to({}, { duration: 0.3 })
-          .to(panel, { clipPath: "inset(0px 0px 0px 0px)", duration: 0.7, ease: "power2.inOut" })
-          .fromTo(
-            title,
-            { scale: 1, transformOrigin: origin },
-            { scale: zoom, transformOrigin: origin, duration: 1.5, ease: "power4.in", force3D: false },
-            "<0.15",
-          )
-          // A letra já cobre a tela: a abertura some e a seção 01, que estava atrás, aparece.
-          .to(hero, { autoAlpha: 0, duration: 0.2 }, ">-0.12");
+      const heading = hero?.querySelector<HTMLElement>("[data-tj-heading]");
+      if (heading) {
+        const split = SplitText.create(heading, { type: "lines", aria: "none" });
+        splits.push(split);
+        buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 }).delay(0.15).play();
+      }
+      const lead = hero?.querySelector<HTMLElement>("[data-tj-wipe]");
+      if (lead) {
+        const split = SplitText.create(lead, { type: "lines", aria: "none" });
+        splits.push(split);
+        buildWipe(split.lines, { stagger: 0.035, fill: 0.2, reveal: 0.25, rtl: true }).delay(0.45).play();
       }
 
-      // Preso só se a lista com uma linha aberta cabe na tela (no celular o texto quebra mais).
-      const fits = () =>
-        results && rows.length
-          ? rows.reduce((h, r) => h + r.offsetHeight, 0) - bodies.reduce((h, b) => h + b.offsetHeight, 0) +
-              Math.max(...bodies.map((b) => b.scrollHeight)) <= window.innerHeight * 0.92
-          : false;
-      if (results && rows.length > 1 && bodies.length === rows.length && fits()) {
-        // Sem mudar altura nenhuma (mudança de altura empurra o resto e conta como CLS): todas as
-        // linhas ficam abertas no layout e o fechar é feito com transform e recorte.
-        // o[i] = quanto a linha i está aberta (0 a 1); a soma é sempre 1.
-        const open = Math.max(...bodies.map((b) => b.scrollHeight));
-        const heads = rows.map((r, i) => r.offsetHeight - bodies[i].offsetHeight);
-        const o = rows.map((_, i) => (i === 0 ? 1 : 0));
+      // ---- TOTVS: linhas que abrem uma de cada vez
+      const results = root.querySelector<HTMLElement>("[data-tj-results]");
+      const rows = results ? gsap.utils.toArray<HTMLElement>("[data-tj-result]", results) : [];
+      const bodies = rows.flatMap((r) => {
+        const b = r.querySelector<HTMLElement>("[data-tj-body]");
+        return b ? [b] : [];
+      });
+
+      // ---- Linha do tempo
+      const tl = root.querySelector<HTMLElement>(".tj-tl");
+      const track = tl?.querySelector<HTMLElement>(".tj-tl-track");
+
+      mm.add(ALL, () => {
+        if (hero && photo && panel && band && title && leadBox && firstSection) {
+          const H = () => photo.offsetHeight;
+          const B = () => band.offsetHeight;
+          // Folga abaixo da abertura: no celular a barra do navegador some durante a rolagem e a tela
+          // cresce, mas a abertura presa guarda a altura antiga. Sem a folga, a página aparece no rodapé.
+          const X = () => Math.round(window.innerHeight * 0.3);
+          // O painel ocupa a cena inteira, com o título no pé; o recorte mostra só a faixa do título.
+          gsap.set(hero, { position: "relative", zIndex: 10 });
+          gsap.set(panel, {
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: () => -X(),
+            paddingBottom: X,
+            zIndex: 20,
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "flex-end",
+          });
+          // As linhas começam afastadas uma altura de linha cada (no celular a fonte é menor).
+          gsap.set(lines, { y: (i) => -(lines.length - i) * (lines[0]?.offsetHeight ?? 78) });
+          // A seção 01 fica atrás da abertura presa, já no lugar: quando a letra cobre a tela,
+          // a abertura some e o conteúdo aparece na hora (sem tela vazia entre a letra e a seção).
+          gsap.set(firstSection, { position: "relative", zIndex: 0, marginTop: () => -H() });
+
+          // Origem do zoom: centro do traço do "i" (offsets não sofrem com transform).
+          const line = portal?.parentElement;
+          const origin = () =>
+            portal && line
+              ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.6}px`
+              : "50% 50%";
+          // Escala mínima para o traço (≈ metade da largura da letra) cobrir a tela a partir do ponto de
+          // origem: escala além disso é tela preta redesenhada à toa (no celular chegava a 489x e travava).
+          const zoom = () => {
+            if (!portal || !line) return 1;
+            const r = portal.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const reach = Math.max(cx, window.innerWidth - cx);
+            return (1.8 * reach) / (portal.offsetWidth * 0.25);
+          };
+
+          gsap
+            .timeline({
+              defaults: { ease: "none" },
+              scrollTrigger: { trigger: hero, start: "top top", end: () => (isTouch() ? "+=260%" : "+=200%"), pin: true, pinType: pinType(), scrub: scrubFor(true), invalidateOnRefresh: true },
+            })
+            .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
+            .fromTo(
+              panel,
+              { clipPath: () => `inset(${H()}px 0px ${X()}px 0px)` },
+              { clipPath: () => `inset(${H() - B()}px 0px ${X()}px 0px)`, duration: 1.1, ease: "power3.out" },
+              0.12,
+            )
+            .fromTo(band, { y: () => B() * 0.5 }, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
+            .to(lines, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
+            .to({}, { duration: 0.3 })
+            .to(panel, { clipPath: "inset(0px 0px 0px 0px)", duration: 0.7, ease: "power2.inOut" })
+            .fromTo(
+              title,
+              { scale: 1, transformOrigin: origin },
+              { scale: zoom, transformOrigin: origin, duration: 1.5, ease: "power4.in", force3D: false },
+              "<0.15",
+            )
+            // A letra já cobre a tela: a abertura some e a seção 01, que estava atrás, aparece.
+            .to(hero, { autoAlpha: 0, duration: 0.2 }, ">-0.12");
+        }
+
+        // Preso só se a lista com uma linha aberta cabe na tela (no celular o texto quebra mais).
+        const fits = () =>
+          results && rows.length
+            ? rows.reduce((h, r) => h + r.offsetHeight, 0) - bodies.reduce((h, b) => h + b.offsetHeight, 0) +
+                Math.max(...bodies.map((b) => b.scrollHeight)) <= window.innerHeight * 0.92
+            : false;
+        if (results && rows.length > 1 && bodies.length === rows.length && fits()) {
+          // Sem mudar altura nenhuma (mudança de altura empurra o resto e conta como CLS): todas as
+          // linhas ficam abertas no layout e o fechar é feito com transform e recorte.
+          // o[i] = quanto a linha i está aberta (0 a 1); a soma é sempre 1.
+          const open = Math.max(...bodies.map((b) => b.scrollHeight));
+          const heads = rows.map((r, i) => r.offsetHeight - bodies[i].offsetHeight);
+          const o = rows.map((_, i) => (i === 0 ? 1 : 0));
+          const apply = () => {
+            let lift = 0;
+            rows.forEach((r, i) => {
+              r.style.transform = `translate3d(0, ${-lift}px, 0)`;
+              bodies[i].style.clipPath = `inset(0px 0px ${(1 - o[i]) * open}px 0px)`;
+              lift += (1 - o[i]) * open;
+            });
+          };
+          results.classList.add("is-live");
+          gsap.set(bodies, { height: open });
+          gsap.set(results, { height: heads.reduce((a, b) => a + b, 0) + open });
+          apply();
+          const starts: number[] = [0];
+          const acc = gsap.timeline({
+            defaults: { ease: "power2.inOut", duration: 1 },
+            onUpdate: apply,
+            scrollTrigger: {
+              trigger: results,
+              start: "center center",
+              end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
+              pin: true,
+              pinType: pinType(),
+              scrub: scrubFor(0.4),
+              onUpdate: () => {
+                const t = acc.time();
+                let k = 0;
+                starts.forEach((s, i) => {
+                  if (t >= s) k = i;
+                });
+                rows.forEach((r, i) => r.classList.toggle("is-on", i === k));
+              },
+            },
+          });
+          acc.to({}, { duration: 0.4 });
+          for (let i = 1; i < rows.length; i++) {
+            starts.push(acc.duration() + 0.5);
+            acc.to(o, { [i - 1]: 0, [i]: 1 }).to({}, { duration: 0.6 });
+          }
+          rows[0].classList.add("is-on");
+          return () => {
+            results.classList.remove("is-live");
+            rows.forEach((r) => {
+              r.classList.remove("is-on");
+              r.style.transform = "";
+            });
+            bodies.forEach((b) => (b.style.clipPath = ""));
+            gsap.set([...bodies, results], { clearProps: "height" });
+          };
+        }
+      });
+
+      await tick();
+      if (!alive) return;
+      // Trilho horizontal (sticky, sem pin): depois dos pinos de cima, na ordem da página.
+      mm.add(ALL, () => {
+        if (!tl || !track) return;
+        const box = track.parentElement;
+        if (!box) return;
+        const dist = () => {
+          const cs = getComputedStyle(box);
+          const inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          return Math.max(0, track.scrollWidth - inner);
+        };
+        // Altura da seção = palco (uma tela) + o quanto o trilho anda. O palco fica preso por sticky.
+        const stage = tl.querySelector<HTMLElement>(".tj-tl-stage");
+        const size = () => gsap.set(tl, { height: (stage?.clientHeight ?? window.innerHeight) + dist() });
+        size();
+        ScrollTrigger.addEventListener("refreshInit", size);
+        gsap.to(track, {
+          x: () => -dist(),
+          ease: "none",
+          scrollTrigger: { trigger: tl, start: "top top", end: "bottom bottom", scrub: scrubFor(true), invalidateOnRefresh: true },
+        });
+        return () => {
+          ScrollTrigger.removeEventListener("refreshInit", size);
+          gsap.set(tl, { clearProps: "height" });
+        };
+      });
+
+      await tick();
+      if (!alive) return;
+      // ---- 06 Daqui pra frente: grade viva (molde Longbow). A cena fica presa por sticky. Três estados em
+      // sequência: cartão à esquerda, à direita, à esquerda. A cada estado as linhas mudam de lugar; entre
+      // eles o cartão fecha para cima. As linhas também respiram sozinhas enquanto a cena está na tela.
+      const next = root.querySelector<HTMLElement>(".tj-next");
+      const nextStage = next?.querySelector<HTMLElement>(".tj-next-stage");
+      mm.add({ desk: "(min-width: 1024px)", mob: "(max-width: 1023px)" }, (ctx) => {
+        if (!next || !nextStage) return;
+        const desk = Boolean(ctx.conditions?.desk);
+        const cells = gsap.utils.toArray<HTMLElement>("[data-tj-cell]", next);
+        const scr = gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next);
+        const span = () => window.innerHeight * 3.2;
+        const size = () => {
+          next.style.setProperty("--w", `${nextStage.clientWidth}px`);
+          next.style.setProperty("--h", `${window.innerHeight}px`);
+          // Cada cartão tem o tamanho do seu quadrado no estado em que aparece; o título cresce até o
+          // título e o texto ocuparem o quadrado inteiro, sem sobra no meio.
+          const W = nextStage.clientWidth;
+          const H = window.innerHeight;
+          cells.forEach((c, i) => {
+            const [x1, , x3, y1, y2] = K[i + 1] ?? K[0];
+            const left = i % 2 === 0;
+            const l = left ? 0 : desk ? x3 : x1;
+            const r = left ? (desk ? x1 : x3) : 1;
+            c.style.setProperty("--cwpx", `${((r - l) * W).toFixed(1)}px`);
+            c.style.setProperty("--chpx", `${((y2 - y1) * H).toFixed(1)}px`);
+            const inner = c.firstElementChild as HTMLElement | null;
+            const h3 = inner?.querySelector("h3");
+            const para = inner?.querySelector("p");
+            if (!inner || !h3 || !para) return;
+            const cs = getComputedStyle(inner);
+            const boxH = inner.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+            const boxW = inner.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+            // Folga para o respiro das linhas (y1 e y2 oscilam) não cortar a última linha do texto.
+            const gap = Math.max(24, boxH * 0.08) + 0.03 * H;
+            let fs = boxW * 0.14;
+            for (let n = 0; n < 6; n++) {
+              h3.style.fontSize = `${fs.toFixed(1)}px`;
+              const free = boxH - para.offsetHeight - gap;
+              const ratio = free / h3.offsetHeight;
+              if (Math.abs(ratio - 1) < 0.03) break;
+              fs = Math.min(boxW * 0.3, fs * Math.sqrt(ratio));
+            }
+            // Nenhuma palavra do título pode passar da largura do quadrado.
+            while (h3.scrollWidth > boxW + 1 && fs > 16) h3.style.fontSize = `${(fs *= 0.95).toFixed(1)}px`;
+          });
+          gsap.set(next, { height: nextStage.offsetHeight + span() });
+        };
+
+        // Posições das linhas [x1, x2, x3, y1, y2] por estado: 0 é a entrada; 1–3 são os cartões.
+        // Cartão da esquerda vai de 0 a x1 (desktop) ou x3 (celular); o da direita, de x3 (ou x1) a 1.
+        const K = desk
+          ? [[0.25, 0.5, 0.75, 0.24, 0.72], [0.32, 0.5, 0.78, 0.16, 0.64], [0.22, 0.46, 0.68, 0.16, 0.68], [0.31, 0.56, 0.76, 0.16, 0.62]]
+          : [[0.25, 0.5, 0.75, 0.62, 0.92], [0.2, 0.5, 0.75, 0.55, 0.9], [0.27, 0.55, 0.8, 0.55, 0.9], [0.22, 0.45, 0.75, 0.55, 0.9]];
+        const keys = ["x1", "x2", "x3", "y1", "y2"] as const;
+        const st: Record<(typeof keys)[number], number> = { x1: K[0][0], x2: K[0][1], x3: K[0][2], y1: K[0][3], y2: K[0][4] };
+        const cs = cells.map(() => ({ o: 0, q: 0 }));
+        // Respiro: cada linha oscila devagar, em fase própria. Amplitude menor que a folga dos cartões.
+        const amp = { x1: 0.012, x2: 0.018, x3: 0.012, y1: 0.006, y2: 0.014 };
+        const phase = { x1: 0, x2: 1.7, x3: 3.1, y1: 4.2, y2: 5.3 };
+        let t0 = 0;
         const apply = () => {
-          let lift = 0;
-          rows.forEach((r, i) => {
-            r.style.transform = `translate3d(0, ${-lift}px, 0)`;
-            bodies[i].style.clipPath = `inset(0px 0px ${(1 - o[i]) * open}px 0px)`;
-            lift += (1 - o[i]) * open;
+          const t = gsap.ticker.time - t0;
+          keys.forEach((k, i) =>
+            next.style.setProperty(`--${k}`, (st[k] + amp[k] * Math.sin(t * (0.45 + i * 0.07) + phase[k])).toFixed(4)),
+          );
+          cs.forEach((c, i) => {
+            cells[i]?.style.setProperty("--o", c.o.toFixed(4));
+            cells[i]?.style.setProperty("--q", c.q.toFixed(4));
           });
         };
-        results.classList.add("is-live");
-        gsap.set(bodies, { height: open });
-        gsap.set(results, { height: heads.reduce((a, b) => a + b, 0) + open });
+        size();
         apply();
-        const starts: number[] = [0];
-        const acc = gsap.timeline({
-          defaults: { ease: "power2.inOut", duration: 1 },
+        ScrollTrigger.addEventListener("refreshInit", size);
+
+        const texts = scr.map((el) => el.textContent ?? "");
+        scr.forEach((el) => (el.textContent = "\u00a0"));
+        const scrambleIn = (el: HTMLElement | undefined, text: string) =>
+          gsap.to(el ?? {}, {
+            scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.6 },
+            duration: 0.5,
+            ease: "none",
+          });
+        const cardSplits = cells.map((c) =>
+          gsap.utils.toArray<HTMLElement>("[data-tj-up]", c).map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "none" })),
+        );
+        const cardLines = cardSplits.map((sps) => sps.flatMap((sp) => sp.lines));
+        cardLines.forEach((ls) => gsap.set(ls, { yPercent: 110 }));
+
+        const tlx = gsap.timeline({
+          defaults: { ease: "power2.inOut" },
           onUpdate: apply,
-          scrollTrigger: {
-            trigger: results,
-            start: "center center",
-            end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
-            pin: true,
-            pinType: pinType(),
-            scrub: scrubFor(0.4),
-            onUpdate: () => {
-              const t = acc.time();
-              let k = 0;
-              starts.forEach((s, i) => {
-                if (t >= s) k = i;
-              });
-              rows.forEach((r, i) => r.classList.toggle("is-on", i === k));
-            },
+          scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: scrubFor(0.6), invalidateOnRefresh: true },
+        });
+        for (let m = 0; m < scr.length; m++) tlx.add(scrambleIn(scr[m], texts[m] ?? ""), 0.1 + m * 0.2);
+        cells.forEach((_, i) => {
+          const k = K[i + 1] ?? K[0];
+          const at = i === 0 ? 0.2 : tlx.duration();
+          tlx
+            .to(st, { x1: k[0], x2: k[1], x3: k[2], y1: k[3], y2: k[4], duration: 0.9 }, at)
+            .to(cs[i], { o: 1, duration: 0.8, ease: "power3.inOut" }, at + 0.1)
+            .to(cardLines[i], { yPercent: 0, stagger: 0.06, duration: 0.6, ease: "power3.out" }, at + 0.5)
+            .to({}, { duration: 0.8 });
+          if (i < cells.length - 1) {
+            const c = tlx.duration();
+            tlx
+              .to(cardLines[i], { yPercent: -110, stagger: 0.03, duration: 0.4, ease: "power2.in" }, c)
+              .to(cs[i], { q: 1, duration: 0.6, ease: "power3.inOut" }, c + 0.15);
+          }
+        });
+
+        // O respiro só roda com a cena na tela.
+        const live = () => apply();
+        const watch = ScrollTrigger.create({
+          trigger: next,
+          start: "top bottom",
+          end: "bottom top",
+          onToggle: (self) => {
+            if (self.isActive) {
+              if (!t0) t0 = gsap.ticker.time;
+              gsap.ticker.add(live);
+            } else gsap.ticker.remove(live);
           },
         });
-        acc.to({}, { duration: 0.4 });
-        for (let i = 1; i < rows.length; i++) {
-          starts.push(acc.duration() + 0.5);
-          acc.to(o, { [i - 1]: 0, [i]: 1 }).to({}, { duration: 0.6 });
-        }
-        rows[0].classList.add("is-on");
+
         return () => {
-          results.classList.remove("is-live");
-          rows.forEach((r) => {
-            r.classList.remove("is-on");
-            r.style.transform = "";
+          gsap.ticker.remove(live);
+          watch.kill();
+          tlx.scrollTrigger?.kill();
+          tlx.kill();
+          ScrollTrigger.removeEventListener("refreshInit", size);
+          cardSplits.flat().forEach((sp) => sp.revert());
+          scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
+          ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
+          cells.forEach((c) => {
+            ["--o", "--q", "--cwpx", "--chpx"].forEach((p) => c.style.removeProperty(p));
+            c.querySelector("h3")?.style.removeProperty("font-size");
           });
-          bodies.forEach((b) => (b.style.clipPath = ""));
-          gsap.set([...bodies, results], { clearProps: "height" });
+          gsap.set(next, { clearProps: "height" });
         };
-      }
-    });
-
-    // Trilho horizontal (sticky, sem pin): depois dos pinos de cima, na ordem da página.
-    mm.add(ALL, () => {
-      if (!tl || !track) return;
-      const box = track.parentElement;
-      if (!box) return;
-      const dist = () => {
-        const cs = getComputedStyle(box);
-        const inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        return Math.max(0, track.scrollWidth - inner);
-      };
-      // Altura da seção = palco (uma tela) + o quanto o trilho anda. O palco fica preso por sticky.
-      const stage = tl.querySelector<HTMLElement>(".tj-tl-stage");
-      const size = () => gsap.set(tl, { height: (stage?.clientHeight ?? window.innerHeight) + dist() });
-      size();
-      ScrollTrigger.addEventListener("refreshInit", size);
-      gsap.to(track, {
-        x: () => -dist(),
-        ease: "none",
-        scrollTrigger: { trigger: tl, start: "top top", end: "bottom bottom", scrub: scrubFor(true), invalidateOnRefresh: true },
       });
-      return () => {
-        ScrollTrigger.removeEventListener("refreshInit", size);
-        gsap.set(tl, { clearProps: "height" });
-      };
-    });
 
-    // ---- 06 Daqui pra frente: grade viva (molde Longbow). A cena fica presa por sticky. Três estados em
-    // sequência: cartão à esquerda, à direita, à esquerda. A cada estado as linhas mudam de lugar; entre
-    // eles o cartão fecha para cima. As linhas também respiram sozinhas enquanto a cena está na tela.
-    const next = root.querySelector<HTMLElement>(".tj-next");
-    const nextStage = next?.querySelector<HTMLElement>(".tj-next-stage");
-    mm.add({ desk: "(min-width: 1024px)", mob: "(max-width: 1023px)" }, (ctx) => {
-      if (!next || !nextStage) return;
-      const desk = Boolean(ctx.conditions?.desk);
-      const cells = gsap.utils.toArray<HTMLElement>("[data-tj-cell]", next);
-      const scr = gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next);
-      const span = () => window.innerHeight * 3.2;
-      const size = () => {
-        next.style.setProperty("--w", `${nextStage.clientWidth}px`);
-        next.style.setProperty("--h", `${window.innerHeight}px`);
-        // Cada cartão tem o tamanho do seu quadrado no estado em que aparece; o título cresce até o
-        // título e o texto ocuparem o quadrado inteiro, sem sobra no meio.
-        const W = nextStage.clientWidth;
-        const H = window.innerHeight;
-        cells.forEach((c, i) => {
-          const [x1, , x3, y1, y2] = K[i + 1] ?? K[0];
-          const left = i % 2 === 0;
-          const l = left ? 0 : desk ? x3 : x1;
-          const r = left ? (desk ? x1 : x3) : 1;
-          c.style.setProperty("--cwpx", `${((r - l) * W).toFixed(1)}px`);
-          c.style.setProperty("--chpx", `${((y2 - y1) * H).toFixed(1)}px`);
-          const inner = c.firstElementChild as HTMLElement | null;
-          const h3 = inner?.querySelector("h3");
-          const para = inner?.querySelector("p");
-          if (!inner || !h3 || !para) return;
-          const cs = getComputedStyle(inner);
-          const boxH = inner.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-          const boxW = inner.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-          // Folga para o respiro das linhas (y1 e y2 oscilam) não cortar a última linha do texto.
-          const gap = Math.max(24, boxH * 0.08) + 0.03 * H;
-          let fs = boxW * 0.14;
-          for (let n = 0; n < 6; n++) {
-            h3.style.fontSize = `${fs.toFixed(1)}px`;
-            const free = boxH - para.offsetHeight - gap;
-            const ratio = free / h3.offsetHeight;
-            if (Math.abs(ratio - 1) < 0.03) break;
-            fs = Math.min(boxW * 0.3, fs * Math.sqrt(ratio));
-          }
-          // Nenhuma palavra do título pode passar da largura do quadrado.
-          while (h3.scrollWidth > boxW + 1 && fs > 16) h3.style.fontSize = `${(fs *= 0.95).toFixed(1)}px`;
+      await tick();
+      if (!alive) return;
+      // ---- PRODEST: o índice preso acende o sistema em leitura
+      const links = gsap.utils.toArray<HTMLElement>("[data-tj-sys-link]", root);
+      gsap.utils.toArray<HTMLElement>("[data-tj-sys]", root).forEach((sys, i) => {
+        const st = ScrollTrigger.create({
+          trigger: sys,
+          start: "top center",
+          end: "bottom center",
+          onToggle: (self) => links[i]?.classList.toggle("is-on", self.isActive),
         });
-        gsap.set(next, { height: nextStage.offsetHeight + span() });
-      };
+        cleanups.push(() => st.kill());
+      });
 
-      // Posições das linhas [x1, x2, x3, y1, y2] por estado: 0 é a entrada; 1–3 são os cartões.
-      // Cartão da esquerda vai de 0 a x1 (desktop) ou x3 (celular); o da direita, de x3 (ou x1) a 1.
-      const K = desk
-        ? [[0.25, 0.5, 0.75, 0.24, 0.72], [0.32, 0.5, 0.78, 0.16, 0.64], [0.22, 0.46, 0.68, 0.16, 0.68], [0.31, 0.56, 0.76, 0.16, 0.62]]
-        : [[0.25, 0.5, 0.75, 0.62, 0.92], [0.2, 0.5, 0.75, 0.55, 0.9], [0.27, 0.55, 0.8, 0.55, 0.9], [0.22, 0.45, 0.75, 0.55, 0.9]];
-      const keys = ["x1", "x2", "x3", "y1", "y2"] as const;
-      const st: Record<(typeof keys)[number], number> = { x1: K[0][0], x2: K[0][1], x3: K[0][2], y1: K[0][3], y2: K[0][4] };
-      const cs = cells.map(() => ({ o: 0, q: 0 }));
-      // Respiro: cada linha oscila devagar, em fase própria. Amplitude menor que a folga dos cartões.
-      const amp = { x1: 0.012, x2: 0.018, x3: 0.012, y1: 0.006, y2: 0.014 };
-      const phase = { x1: 0, x2: 1.7, x3: 3.1, y1: 4.2, y2: 5.3 };
-      let t0 = 0;
-      const apply = () => {
-        const t = gsap.ticker.time - t0;
-        keys.forEach((k, i) =>
-          next.style.setProperty(`--${k}`, (st[k] + amp[k] * Math.sin(t * (0.45 + i * 0.07) + phase[k])).toFixed(4)),
-        );
-        cs.forEach((c, i) => {
-          cells[i]?.style.setProperty("--o", c.o.toFixed(4));
-          cells[i]?.style.setProperty("--q", c.q.toFixed(4));
-        });
-      };
-      size();
-      apply();
-      ScrollTrigger.addEventListener("refreshInit", size);
-
-      const texts = scr.map((el) => el.textContent ?? "");
-      scr.forEach((el) => (el.textContent = "\u00a0"));
-      const scrambleIn = (el: HTMLElement | undefined, text: string) =>
-        gsap.to(el ?? {}, {
-          scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.6 },
-          duration: 0.5,
+      await tick();
+      if (!alive) return;
+      // ---- Ferramentas: a linha no centro da tela acende; o painel troca área e projetos com scramble
+      const toolRows = gsap.utils.toArray<HTMLElement>("[data-tj-row]", root);
+      const ix = (k: string) => root.querySelector<HTMLElement>(`[data-tj-ix="${k}"]`);
+      const usedBox = root.querySelector<HTMLElement>("[data-tj-ix-usedbox]");
+      const swap = (el: HTMLElement | null, text: string) => {
+        if (!el || el.textContent === text) return;
+        gsap.to(el, {
+          scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.8 },
+          duration: 0.4,
           ease: "none",
+          overwrite: true,
         });
-      const cardSplits = cells.map((c) =>
-        gsap.utils.toArray<HTMLElement>("[data-tj-up]", c).map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "auto" })),
-      );
-      const cardLines = cardSplits.map((sps) => sps.flatMap((sp) => sp.lines));
-      cardLines.forEach((ls) => gsap.set(ls, { yPercent: 110 }));
-
-      const tlx = gsap.timeline({
-        defaults: { ease: "power2.inOut" },
-        onUpdate: apply,
-        scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: scrubFor(0.6), invalidateOnRefresh: true },
+      };
+      toolRows.forEach((row) => {
+        const st = ScrollTrigger.create({
+          trigger: row,
+          start: "top 55%",
+          end: "bottom 55%",
+          onToggle: (self) => {
+            row.classList.toggle("is-on", self.isActive);
+            if (!self.isActive) return;
+            const used = row.dataset.used ?? "";
+            if (ix("n")) ix("n")!.textContent = row.dataset.n ?? "";
+            swap(ix("group"), row.dataset.group ?? "");
+            if (usedBox) usedBox.hidden = !used;
+            if (used) swap(ix("used"), used);
+          },
+        });
+        cleanups.push(() => {
+          st.kill();
+          row.classList.remove("is-on");
+        });
       });
-      for (let m = 0; m < scr.length; m++) tlx.add(scrambleIn(scr[m], texts[m] ?? ""), 0.1 + m * 0.2);
-      cells.forEach((_, i) => {
-        const k = K[i + 1] ?? K[0];
-        const at = i === 0 ? 0.2 : tlx.duration();
-        tlx
-          .to(st, { x1: k[0], x2: k[1], x3: k[2], y1: k[3], y2: k[4], duration: 0.9 }, at)
-          .to(cs[i], { o: 1, duration: 0.8, ease: "power3.inOut" }, at + 0.1)
-          .to(cardLines[i], { yPercent: 0, stagger: 0.06, duration: 0.6, ease: "power3.out" }, at + 0.5)
-          .to({}, { duration: 0.8 });
-        if (i < cells.length - 1) {
-          const c = tlx.duration();
-          tlx
-            .to(cardLines[i], { yPercent: -110, stagger: 0.03, duration: 0.4, ease: "power2.in" }, c)
-            .to(cs[i], { q: 1, duration: 0.6, ease: "power3.inOut" }, c + 0.15);
+
+      await tick();
+      if (!alive) return;
+      // ---- Projetos: o card sobe ao entrar e a imagem corre dentro da pasta com a rolagem
+      gsap.utils.toArray<HTMLElement>("[data-tj-card]", root).forEach((card) => {
+        gsap.from(card, {
+          y: 90,
+          opacity: 0,
+          duration: 1.1,
+          ease: "power3.out",
+          scrollTrigger: { trigger: card, start: "top 92%", once: true },
+        });
+        const img = card.querySelector<HTMLElement>("[data-tj-parallax]");
+        if (img) {
+          gsap.fromTo(
+            img,
+            { yPercent: -7, scale: 1.16 },
+            { yPercent: 7, scale: 1.16, ease: "none", scrollTrigger: { trigger: card, start: "top bottom", end: "bottom top", scrub: true } },
+          );
         }
       });
 
-      // O respiro só roda com a cena na tela.
-      const live = () => apply();
-      const watch = ScrollTrigger.create({
-        trigger: next,
-        start: "top bottom",
-        end: "bottom top",
-        onToggle: (self) => {
-          if (self.isActive) {
-            if (!t0) t0 = gsap.ticker.time;
-            gsap.ticker.add(live);
-          } else gsap.ticker.remove(live);
-        },
-      });
+      await tick();
+      if (!alive) return;
+      // ---- Entradas por seção (títulos e blocos), criadas quando a seção chega perto
+      const sections = Array.from(root.querySelectorAll<HTMLElement>(":scope > section"));
+      for (const section of sections) {
+        cleanups.push(
+          whenNear(section, () => {
+            const local: SplitText[] = [];
+            const ctx = gsap.context(() => {
+              section.querySelectorAll<HTMLElement>("[data-tj-lines]").forEach((el) => {
+                const split = SplitText.create(el, { type: "lines", aria: "none" });
+                local.push(split);
+                const wipe = buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 });
+                ScrollTrigger.create({ trigger: el, start: "top 85%", once: true, onEnter: () => wipe.play() });
+              });
 
-      return () => {
-        gsap.ticker.remove(live);
-        watch.kill();
-        tlx.scrollTrigger?.kill();
-        tlx.kill();
-        ScrollTrigger.removeEventListener("refreshInit", size);
-        cardSplits.flat().forEach((sp) => sp.revert());
-        scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
-        ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
-        cells.forEach((c) => {
-          ["--o", "--q", "--cwpx", "--chpx"].forEach((p) => c.style.removeProperty(p));
-          c.querySelector("h3")?.style.removeProperty("font-size");
-        });
-        gsap.set(next, { clearProps: "height" });
-      };
-    });
+              // PRODEST: o número conta até o resultado; a nota passa de F até a nota final.
+              section.querySelectorAll<HTMLElement>("[data-tj-count]").forEach((el) => {
+                const end = Number(el.dataset.tjCount);
+                const state = { v: 0 };
+                el.textContent = "0";
+                gsap.to(state, {
+                  v: end,
+                  duration: 1.4,
+                  ease: "power2.out",
+                  onUpdate: () => {
+                    el.textContent = String(Math.round(state.v));
+                  },
+                  scrollTrigger: { trigger: el, start: "top 85%", once: true },
+                });
+              });
+              section.querySelectorAll<HTMLElement>("[data-tj-grade]").forEach((el) => {
+                const final = el.dataset.tjGrade ?? "A";
+                const steps = ["F", "E", "D", "C", "B", "A"];
+                const seq = steps.slice(0, steps.indexOf(final) + 1);
+                const state = { i: 0 };
+                el.textContent = seq[0];
+                gsap.to(state, {
+                  i: seq.length - 1,
+                  duration: 1.2,
+                  ease: "power1.inOut",
+                  onUpdate: () => {
+                    el.textContent = seq[Math.round(state.i)];
+                  },
+                  scrollTrigger: { trigger: el, start: "top 85%", once: true },
+                });
+              });
 
-    // ---- PRODEST: o índice preso acende o sistema em leitura
-    const links = gsap.utils.toArray<HTMLElement>("[data-tj-sys-link]", root);
-    gsap.utils.toArray<HTMLElement>("[data-tj-sys]", root).forEach((sys, i) => {
-      const st = ScrollTrigger.create({
-        trigger: sys,
-        start: "top center",
-        end: "bottom center",
-        onToggle: (self) => links[i]?.classList.toggle("is-on", self.isActive),
-      });
-      cleanups.push(() => st.kill());
-    });
-
-    // ---- Ferramentas: a linha no centro da tela acende; o painel troca área e projetos com scramble
-    const toolRows = gsap.utils.toArray<HTMLElement>("[data-tj-row]", root);
-    const ix = (k: string) => root.querySelector<HTMLElement>(`[data-tj-ix="${k}"]`);
-    const usedBox = root.querySelector<HTMLElement>("[data-tj-ix-usedbox]");
-    const swap = (el: HTMLElement | null, text: string) => {
-      if (!el || el.textContent === text) return;
-      gsap.to(el, {
-        scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.8 },
-        duration: 0.4,
-        ease: "none",
-        overwrite: true,
-      });
-    };
-    toolRows.forEach((row) => {
-      const st = ScrollTrigger.create({
-        trigger: row,
-        start: "top 55%",
-        end: "bottom 55%",
-        onToggle: (self) => {
-          row.classList.toggle("is-on", self.isActive);
-          if (!self.isActive) return;
-          const used = row.dataset.used ?? "";
-          if (ix("n")) ix("n")!.textContent = row.dataset.n ?? "";
-          swap(ix("group"), row.dataset.group ?? "");
-          if (usedBox) usedBox.hidden = !used;
-          if (used) swap(ix("used"), used);
-        },
-      });
-      cleanups.push(() => {
-        st.kill();
-        row.classList.remove("is-on");
-      });
-    });
-
-    // ---- Projetos: o card sobe ao entrar e a imagem corre dentro da pasta com a rolagem
-    gsap.utils.toArray<HTMLElement>("[data-tj-card]", root).forEach((card) => {
-      gsap.from(card, {
-        y: 90,
-        opacity: 0,
-        duration: 1.1,
-        ease: "power3.out",
-        scrollTrigger: { trigger: card, start: "top 92%", once: true },
-      });
-      const img = card.querySelector<HTMLElement>("[data-tj-parallax]");
-      if (img) {
-        gsap.fromTo(
-          img,
-          { yPercent: -7, scale: 1.16 },
-          { yPercent: 7, scale: 1.16, ease: "none", scrollTrigger: { trigger: card, start: "top bottom", end: "bottom top", scrub: true } },
+              const rise = section.querySelectorAll<HTMLElement>("[data-tj-rise]");
+              if (rise.length) {
+                gsap.set(rise, { opacity: 0, y: 24 });
+                ScrollTrigger.batch(rise, {
+                  start: "top 92%",
+                  once: true,
+                  onEnter: (els) =>
+                    gsap.to(els, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.07 }),
+                });
+              }
+            }, section);
+            return () => {
+              ctx.revert();
+              local.forEach((s) => s.revert());
+            };
+          }),
         );
       }
-    });
+      // Os gatilhos abaixo da abertura nasceram depois da primeira pintura: recalcula as posições uma vez.
+      ScrollTrigger.refresh();
+    })();
 
-    // ---- Entradas por seção (títulos e blocos), criadas quando a seção chega perto
-    const sections = Array.from(root.querySelectorAll<HTMLElement>(":scope > section"));
-    for (const section of sections) {
-      cleanups.push(
-        whenNear(section, () => {
-          const local: SplitText[] = [];
-          const ctx = gsap.context(() => {
-            section.querySelectorAll<HTMLElement>("[data-tj-lines]").forEach((el) => {
-              const split = SplitText.create(el, { type: "lines", aria: "auto" });
-              local.push(split);
-              const wipe = buildWipe(split.lines, { stagger: 0.08, fill: 0.3, reveal: 0.5 });
-              ScrollTrigger.create({ trigger: el, start: "top 85%", once: true, onEnter: () => wipe.play() });
-            });
-
-            // PRODEST: o número conta até o resultado; a nota passa de F até a nota final.
-            section.querySelectorAll<HTMLElement>("[data-tj-count]").forEach((el) => {
-              const end = Number(el.dataset.tjCount);
-              const state = { v: 0 };
-              el.textContent = "0";
-              gsap.to(state, {
-                v: end,
-                duration: 1.4,
-                ease: "power2.out",
-                onUpdate: () => {
-                  el.textContent = String(Math.round(state.v));
-                },
-                scrollTrigger: { trigger: el, start: "top 85%", once: true },
-              });
-            });
-            section.querySelectorAll<HTMLElement>("[data-tj-grade]").forEach((el) => {
-              const final = el.dataset.tjGrade ?? "A";
-              const steps = ["F", "E", "D", "C", "B", "A"];
-              const seq = steps.slice(0, steps.indexOf(final) + 1);
-              const state = { i: 0 };
-              el.textContent = seq[0];
-              gsap.to(state, {
-                i: seq.length - 1,
-                duration: 1.2,
-                ease: "power1.inOut",
-                onUpdate: () => {
-                  el.textContent = seq[Math.round(state.i)];
-                },
-                scrollTrigger: { trigger: el, start: "top 85%", once: true },
-              });
-            });
-
-            const rise = section.querySelectorAll<HTMLElement>("[data-tj-rise]");
-            if (rise.length) {
-              gsap.set(rise, { opacity: 0, y: 24 });
-              ScrollTrigger.batch(rise, {
-                start: "top 92%",
-                once: true,
-                onEnter: (els) =>
-                  gsap.to(els, { opacity: 1, y: 0, duration: 0.8, ease: "power3.out", stagger: 0.07 }),
-              });
-            }
-          }, section);
-          return () => {
-            ctx.revert();
-            local.forEach((s) => s.revert());
-          };
-        }),
-      );
-    }
-
-    return () => cleanups.reverse().forEach((c) => c());
+    return () => {
+      alive = false;
+      cleanups.reverse().forEach((c) => c());
+    };
   }, []);
 
   return null;

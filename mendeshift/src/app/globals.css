@@ -628,6 +628,10 @@ body:has(.tj-hero) .portfolio-header {
 @media (max-aspect-ratio: 1/1) { .tj-hero-cut { display: none; } }
 
 /* Índice de ferramentas: sem JS, tudo legível; com JS, só a linha no centro acende e avança um pouco. */
-.tj-js .tj-index-row { opacity: .18; transition: opacity .35s ease, transform .5s cubic-bezier(.22,1,.36,1); }
-.tj-js .tj-index-row.is-on { opacity: 1; transform: translateX(clamp(.75rem, 2vw, 2rem)); }
+/* Apagado pela cor (não por opacidade), no mínimo do contraste para texto grande (3:1); a legenda
+   pequena fica com a cor própria (4,5:1). */
+.tj-js .tj-index-row > span:first-child { color: rgb(243 243 243 / .4); transition: color .35s ease; }
+.tj-js .tj-index-row { transition: transform .5s cubic-bezier(.22,1,.36,1); }
+.tj-js .tj-index-row.is-on > span:first-child { color: rgb(243 243 243); }
+.tj-js .tj-index-row.is-on { transform: translateX(clamp(.75rem, 2vw, 2rem)); }
 @media (prefers-reduced-motion: reduce) { .tj-js .tj-index-row.is-on { transform: none; } }

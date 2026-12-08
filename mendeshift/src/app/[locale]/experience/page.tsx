@@ -431,12 +431,24 @@ export default async function ExperiencePage({ params }: Props) {
    passar pelo otimizador do Next. O recorte (só a silhueta, rembg) tem as mesmas medidas e o mesmo
    enquadramento da foto, então encaixa por cima dela pixel a pixel. */
 function HeroArt({ name, cut = false, alt, className }: { name: string; cut?: boolean; alt: string; className: string }) {
-  const suffix = cut ? "-cut" : "";
+  // Cópias leves por largura; o original (6688 px) continua no conjunto para telas que precisam dele.
+  // Base e recorte usam as mesmas larguras e o mesmo `sizes`, então o navegador escolhe o par certo.
+  const set = (base: string, widths: number[], full: number) =>
+    [...widths.map((w) => `/portfolio/${base}-${w}${cut ? "-cut" : ""}.avif ${w}w`), `/portfolio/${base}${cut ? "-cut" : ""}.avif ${full}w`].join(", ");
   return (
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcSet={`/portfolio/${name}${suffix}.avif`} type="image/avif" />
+      {/* Tela em pé não usa o recorte (o CSS o esconde): um pixel vazio evita baixar a imagem. */}
+      {cut ? <source media="(max-aspect-ratio: 1/1)" srcSet="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" /> : null}
+      <source
+        media="(min-aspect-ratio: 1/1)"
+        srcSet={set(name, [1280, 1920, 2560, 3840], 6688)}
+        sizes="(max-aspect-ratio: 6688/3764) 178svh, 100vw"
+        type="image/avif"
+      />
       <img
-        src={`/portfolio/${name}-mobile${suffix}.avif`}
+        src={`/portfolio/${name}-mobile-1080${cut ? "-cut" : ""}.avif`}
+        srcSet={set(`${name}-mobile`, [1080, 1440, 1920, 2560], 3764)}
+        sizes="(min-aspect-ratio: 3764/6688) 100vw, 57svh"
         alt={alt}
         aria-hidden={cut || undefined}
         width={cut ? undefined : 3764}
