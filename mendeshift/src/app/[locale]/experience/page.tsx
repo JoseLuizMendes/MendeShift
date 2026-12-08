@@ -124,7 +124,7 @@ export default async function ExperiencePage({ params }: Props) {
             já está atrás dela e aparece na hora (sem tela vazia).
             Técnica medida: Life_Mode, MendeShift/11-Ref-Production-Portugal.md */}
         <div className="tj-hero">
-          <section className="tj-hero-photo relative h-[100svh] min-h-[32rem] overflow-hidden">
+          <section className="tj-hero-photo relative h-[100lvh] min-h-[32rem] overflow-hidden">
             <Image
               src="/portfolio/founder-hero.webp"
               alt={d.hero.portraitAlt}

@@ -144,9 +144,15 @@ export function TrajectoryMotion() {
           portal && line
             ? `${line.offsetLeft + portal.offsetLeft + portal.offsetWidth / 2}px ${line.offsetTop + portal.offsetTop + portal.offsetHeight * 0.6}px`
             : "50% 50%";
-        // Escala para o traço (≈ 40% da largura da letra) cobrir a tela só no fim do zoom.
-        const zoom = () =>
-          portal ? (1.4 * Math.max(window.innerWidth, window.innerHeight)) / (portal.offsetWidth * 0.4) : 1;
+        // Escala mínima para o traço (≈ metade da largura da letra) cobrir a tela a partir do ponto de
+        // origem: escala além disso é tela preta redesenhada à toa (no celular chegava a 489x e travava).
+        const zoom = () => {
+          if (!portal || !line) return 1;
+          const r = portal.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const reach = Math.max(cx, window.innerWidth - cx);
+          return (1.8 * reach) / (portal.offsetWidth * 0.25);
+        };
 
         gsap
           .timeline({

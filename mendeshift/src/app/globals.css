@@ -567,7 +567,7 @@ body:has(.tj-hero) .portfolio-header {
    sticky (sem pin do ScrollTrigger: sticky não conta como CLS e não treme na rolagem por toque).
    Sem JS ou com movimento reduzido, fica a lista vertical no celular e a faixa parada no computador. */
 .tj-js .tj-tl { display: block; min-height: 0; padding-block: 0; }
-.tj-js .tj-tl-stage { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.tj-js .tj-tl-stage { position: sticky; top: 0; height: 100lvh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
 @media (max-width: 1023px) {
   .tj-js .tj-tl-track { flex-direction: row; width: max-content; gap: 0; }
   .tj-js .tj-tl-item { width: min(78vw, 26rem); padding-right: 2.5rem; }
