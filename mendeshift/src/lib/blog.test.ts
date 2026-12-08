@@ -5,6 +5,9 @@ import {
   buildBlogIndex,
   collectTagsFromIndex,
   findPostInIndex,
+  headingId,
+  postHeadings,
+  readingMinutes,
   listPostsFromIndex,
   parsePostFile,
   staticParamsFromIndex,
@@ -279,5 +282,22 @@ describe("collectTagsFromIndex", () => {
     const tags = collectTagsFromIndex(index, "en");
     expect(tags[0]).toEqual({ tag: "arquitetura", count: 2 });
     expect(tags.map((t) => t.tag)).toContain("opinião");
+  });
+});
+
+describe("leitura e sumário", () => {
+  it("readingMinutes: ~200 palavras por minuto, mínimo 1, ignora código", () => {
+    expect(readingMinutes("uma frase curta")).toBe(1);
+    expect(readingMinutes(Array(600).fill("palavra").join(" "))).toBe(3);
+    expect(readingMinutes("```ts\n" + Array(900).fill("x").join(" ") + "\n```\nfim")).toBe(1);
+  });
+
+  it("postHeadings: só nível 2, com id sem acento", () => {
+    const md = "# Título\n\n## O intervalo que ocupa a agenda\n\ntexto\n\n### Detalhe\n\n## Conferência e gravação";
+    expect(postHeadings(md)).toEqual([
+      { id: "o-intervalo-que-ocupa-a-agenda", text: "O intervalo que ocupa a agenda" },
+      { id: "conferencia-e-gravacao", text: "Conferência e gravação" },
+    ]);
+    expect(headingId("Next.js & MDX!")).toBe("next-js-mdx");
   });
 });
