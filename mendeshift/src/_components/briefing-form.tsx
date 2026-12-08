@@ -142,7 +142,7 @@ export function BriefingForm() {
   }
 
   return (
-    <Card className="border-border/50 bg-card/60 p-6 sm:p-10">
+    <Card className="border-border/50 bg-card/60 p-6 sm:p-8">
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid grid-cols-1 gap-6 sm:grid-cols-2">
         {/* Honeypot — invisível para humanos; bots preenchem e são descartados */}
         <input
@@ -193,23 +193,7 @@ export function BriefingForm() {
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="lead-phone">{label("phone_label")}</Label>
-          <Input id="lead-phone" type="tel" autoComplete="tel" placeholder={label("phone_placeholder")} maxLength={30} {...register("phone")} />
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="lead-company">{label("company_label")}</Label>
-          <Input
-            id="lead-company"
-            autoComplete="organization"
-            placeholder={label("company_placeholder")}
-            maxLength={120}
-            {...register("company")}
-          />
-        </div>
-
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2 sm:col-span-2">
           <Label htmlFor="lead-service">{label("service_label")} *</Label>
           <Select
             id="lead-service"
@@ -233,28 +217,6 @@ export function BriefingForm() {
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="lead-budget">{label("budget_label")}</Label>
-          <Select id="lead-budget" defaultValue="nao-sei" {...register("budgetRange")}>
-            {budgetOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </div>
-
-        <div className="flex flex-col gap-2 sm:col-span-2">
-          <Label htmlFor="lead-timeline">{label("timeline_label")}</Label>
-          <Select id="lead-timeline" defaultValue="sem-prazo" {...register("timeline")}>
-            {timelineOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </div>
-
         <div className="flex flex-col gap-2 sm:col-span-2">
           <Label htmlFor="lead-message">{label("message_label")} *</Label>
           <Textarea
@@ -272,6 +234,53 @@ export function BriefingForm() {
             <p id="err-message" role="alert" className="font-mono text-[10px] text-accent">{errors.message.message}</p>
           )}
         </div>
+
+        {/* Campos opcionais recolhidos: o envio fica perto do topo (conversão). */}
+        <details className="group sm:col-span-2">
+          <summary className="cursor-pointer list-none font-mono text-xs uppercase tracking-widest text-muted-foreground transition-colors interaction-motion hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="mr-2 inline-block text-accent transition-transform group-open:rotate-45">+</span>
+            {label("more_label")}
+          </summary>
+          <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="lead-phone">{label("phone_label")}</Label>
+              <Input id="lead-phone" type="tel" autoComplete="tel" placeholder={label("phone_placeholder")} maxLength={30} {...register("phone")} />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="lead-company">{label("company_label")}</Label>
+              <Input
+                id="lead-company"
+                autoComplete="organization"
+                placeholder={label("company_placeholder")}
+                maxLength={120}
+                {...register("company")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="lead-budget">{label("budget_label")}</Label>
+              <Select id="lead-budget" defaultValue="nao-sei" {...register("budgetRange")}>
+                {budgetOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="lead-timeline">{label("timeline_label")}</Label>
+              <Select id="lead-timeline" defaultValue="sem-prazo" {...register("timeline")}>
+                {timelineOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        </details>
 
         {(status === "error" || status === "rate_limited") && (
           <div className="flex flex-col gap-3 border border-accent/40 bg-accent/5 p-4 sm:col-span-2">
