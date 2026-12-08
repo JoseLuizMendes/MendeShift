@@ -105,8 +105,9 @@ export function TrajectoryMotion() {
         img.src = src;
       });
 
-    // Borda esquerda da pessoa na altura y (px da cena), com object-fit: cover e o enquadramento do CSS.
-    const edgeAt = (y: number) => {
+    // Bordas esquerda e direita da pessoa na altura y (px da cena), com object-fit: cover e o
+    // enquadramento do CSS.
+    const edgesAt = (y: number): [number, number] | null => {
       if (!alpha) return null;
       const W = photo.clientWidth;
       const H = photo.clientHeight;
@@ -116,8 +117,13 @@ export function TrajectoryMotion() {
       const oy = (H - alpha.h * k) * (py ?? 0.5);
       const row = Math.round((y - oy) / k);
       if (row < 0 || row >= alpha.h) return null;
-      for (let x = 0; x < alpha.w; x++) if ((alpha.data[(row * alpha.w + x) * 4 + 3] ?? 0) > 128) return ox + x * k;
-      return null;
+      const on = (x: number) => (alpha!.data[(row * alpha!.w + x) * 4 + 3] ?? 0) > 128;
+      let l = -1;
+      for (let x = 0; x < alpha.w; x++) if (on(x)) { l = x; break; }
+      if (l < 0) return null;
+      let r = l;
+      for (let x = alpha.w - 1; x > l; x--) if (on(x)) { r = x; break; }
+      return [ox + l * k, ox + r * k];
     };
 
     const fit = async () => {
@@ -132,26 +138,33 @@ export function TrajectoryMotion() {
       const p = photo.getBoundingClientRect();
       const dy = lead ? Number(gsap.getProperty(lead, "y")) || 0 : 0; // título já subiu na rolagem
       let w = word.getBoundingClientRect();
-      // Borda mais à esquerda da pessoa em toda a altura da palavra: assim metade dela fica à vista
-      // mesmo onde a silhueta avança (queixo, ombro).
+      // Bordas da pessoa em toda a altura da palavra (a mais à esquerda e a mais à direita).
       const y0 = w.top - dy - p.top;
-      const edges = [0.15, 0.35, 0.55, 0.75, 0.95].map((f) => edgeAt(y0 + w.height * f)).filter((e) => e !== null);
-      const edge = edges.length ? Math.min(...edges) : null;
-      if (edge !== null) {
-        // Cerca de 2/3 da palavra à vista e o resto atrás da pessoa. Deslocamento curto (até 8% da
-        // cena), para o título não fugir da margem.
-        const dx = edge - (w.left - p.left + w.width * 0.68);
+      const rows = [0.15, 0.35, 0.55, 0.75, 0.95].map((f) => edgesAt(y0 + w.height * f)).filter((e) => e !== null);
+      if (rows.length) {
+        const left = Math.min(...rows.map((e) => e[0]));
+        const right = Math.max(...rows.map((e) => e[1]));
+        const wl = w.left - p.left;
+        // Palavra à esquerda do centro da pessoa: cerca de 2/3 à vista, o fim dela atrás (pt: "à").
+        // Palavra à direita: só o começo dela atrás, uns 12% (en: um pedaço do "T" de "to").
+        const dx =
+          wl + w.width / 2 < (left + right) / 2 ? left - (wl + w.width * 0.68) : right - w.width * 0.2 - wl;
+        // O título só anda até 8% para a direita e quase nada para a esquerda, para não colar na borda.
         const lim = p.width * 0.08;
-        head.style.translate = `${Math.round(Math.min(lim, Math.max(-lim, dx)))}px 0`;
+        head.style.translate = `${Math.round(Math.min(lim, Math.max(-p.width * 0.035, dx)))}px 0`;
         w = word.getBoundingClientRect();
       }
       const pad = w.height * 0.08;
+      // O recorte não desce até a linha de baixo (senão a pessoa corta o topo das letras dela).
+      const line = word.closest<HTMLElement>(".tj-wipe-line") ?? word;
+      const below = line.nextElementSibling?.getBoundingClientRect().top;
+      const boxBottom = Math.min(w.bottom + pad, below ?? Infinity);
       // Em cima sobra mais: o acento (à, é) sai da caixa da linha, que é curta (leading 0.8).
       const top = Math.max(0, w.top - dy - p.top - w.height * 0.45);
-      const left = Math.max(0, w.left - p.left - pad);
-      const right = Math.max(0, p.right - w.right - pad);
-      const bottom = Math.max(0, p.bottom - (w.bottom - dy) - pad);
-      cut.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px)`;
+      const leftIn = Math.max(0, w.left - p.left - pad);
+      const rightIn = Math.max(0, p.right - w.right - pad);
+      const bottom = Math.max(0, p.bottom - (boxBottom - dy));
+      cut.style.clipPath = `inset(${top}px ${rightIn}px ${bottom}px ${leftIn}px)`;
     };
     const run = () => void fit();
     if (cut.complete) run();
