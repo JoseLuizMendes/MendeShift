@@ -128,8 +128,8 @@ export function TrajectoryMotion() {
       const edges = [0.15, 0.35, 0.55, 0.75, 0.95].map((f) => edgeAt(y0 + w.height * f)).filter((e) => e !== null);
       const edge = edges.length ? Math.min(...edges) : null;
       if (edge !== null) {
-        // Centro da palavra na borda: metade fica à vista, metade atrás da pessoa. Sem sair da tela.
-        const dx = edge - (w.left - p.left + w.width / 2);
+        // Cerca de 2/3 da palavra à vista e o resto atrás da pessoa. Sem sair da tela.
+        const dx = edge - (w.left - p.left + w.width * 0.68);
         const min = p.left + 8 - w.left;
         const max = p.right - 8 - w.right;
         word.style.translate = `${Math.round(Math.min(max, Math.max(min, dx)))}px 0`;
