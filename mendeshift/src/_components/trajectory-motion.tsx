@@ -122,11 +122,18 @@ export function TrajectoryMotion() {
       if (hero && photo && panel && band && title && leadBox && firstSection) {
         const H = () => photo.offsetHeight;
         const B = () => band.offsetHeight;
+        // Folga abaixo da abertura: no celular a barra do navegador some durante a rolagem e a tela
+        // cresce, mas a abertura presa guarda a altura antiga. Sem a folga, a página aparece no rodapé.
+        const X = () => Math.round(window.innerHeight * 0.3);
         // O painel ocupa a cena inteira, com o título no pé; o recorte mostra só a faixa do título.
         gsap.set(hero, { position: "relative", zIndex: 10 });
         gsap.set(panel, {
           position: "absolute",
-          inset: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: () => -X(),
+          paddingBottom: X,
           zIndex: 20,
           display: "flex",
           flexDirection: "column",
@@ -162,8 +169,8 @@ export function TrajectoryMotion() {
           .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
           .fromTo(
             panel,
-            { clipPath: () => `inset(${H()}px 0px 0px 0px)` },
-            { clipPath: () => `inset(${H() - B()}px 0px 0px 0px)`, duration: 1.1, ease: "power3.out" },
+            { clipPath: () => `inset(${H()}px 0px ${X()}px 0px)` },
+            { clipPath: () => `inset(${H() - B()}px 0px ${X()}px 0px)`, duration: 1.1, ease: "power3.out" },
             0.12,
           )
           .fromTo(band, { y: () => B() * 0.5 }, { y: 0, duration: 1.1, ease: "power3.out" }, 0.12)
