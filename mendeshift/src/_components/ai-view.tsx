@@ -219,6 +219,7 @@ const CSS = `
 .iam-toggle button{position:relative;height:26px;min-width:64px;padding:0 12px;color:color-mix(in oklab,${FG} 55%,transparent);background:transparent;border:0;cursor:pointer;
   font:inherit;letter-spacing:inherit;text-transform:inherit;transition:color 200ms ease-out}
 .iam-toggle button[aria-pressed=true]{color:${BG}}
+@media (max-width:1023px){.iam-toggle button{height:44px}}
 .iam-toggle button:focus-visible{outline:2px solid ${ACCENT};outline-offset:2px}
 .iam-wave{position:fixed;inset:0;width:100vw;height:100vh;z-index:85;pointer-events:none}
 .iam-reader{position:fixed;inset:0;z-index:80;background:${BG};color:${FG};overflow:auto;overscroll-behavior:contain;font:400 12.5px/1.75 var(--font-mono),ui-monospace,monospace;padding-bottom:96px}

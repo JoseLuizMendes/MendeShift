@@ -503,3 +503,135 @@ body {
   position: absolute; left: 0; top: 0; width: 2px; will-change: transform;
   background: var(--accent); visibility: hidden;
 }
+
+/* Trajetória (/experience) — movimento em trajectory-motion.tsx */
+/* Header transparente por cima da foto só nesta página (a foto é o cenário). */
+body:has(.tj-hero) .portfolio-header {
+  position: absolute; inset-inline: 0; top: 0; background: transparent; border-color: transparent;
+}
+.tj-hero-title { font-size: clamp(2rem, 9.4vw, 15rem); padding-top: .14em; }
+/* A letra-portal: a câmera entra por ela (escala com origem no centro do traço). */
+.tj-portal { display: inline-block; }
+/* Text wipe (molde Production Portugal): bloco da cor do texto varre a linha e revela o texto. */
+.tj-wipe-line { position: relative; display: block; width: fit-content; max-width: 100%; }
+.tj-wipe-text { position: relative; z-index: 1; display: inline-block; }
+.tj-wipe-bar {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: currentColor; transform: scaleX(0); transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A foto da abertura assenta devagar. Só escala, nunca opacidade: entra no LCP no 1º quadro. */
+  .tj-hero-img { animation: tj-settle 2.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes tj-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
+/* TOTVS: com JS no desktop, só a linha em leitura fica acesa (as outras ficam com o título apagado). */
+.tj-result-title { transition: color .5s, transform .7s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-results.is-live .tj-result:not(.is-on) .tj-result-title { color: var(--muted-foreground); }
+.tj-results.is-live .tj-result.is-on .tj-result-title { transform: translateX(1rem); }
+/* Com a lista animada as linhas se sobrepõem por transform: o fio de cada linha passa para o topo dela. */
+.tj-results.is-live { border-bottom: 1px solid var(--border); }
+.tj-results.is-live .tj-result { border-bottom-color: transparent; }
+.tj-results.is-live .tj-result + .tj-result { border-top: 1px solid var(--border); }
+/* O resultado da linha aberta sobe para o lugar quando ela acende. */
+.tj-results.is-live [data-tj-result-text] { transition: opacity .6s, transform .8s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-results.is-live .tj-result:not(.is-on) [data-tj-result-text] { opacity: 0; transform: translateY(1.25rem); }
+/* Projetos: card em forma de pasta (aba no topo), no desenho do glifo de pasta da home. */
+.tj-folder {
+  --tab-h: 2.25rem; --tab-w: 58%;
+  position: relative; display: block; background: var(--card); color: var(--foreground);
+  clip-path: polygon(0 0, var(--tab-w) 0, calc(var(--tab-w) + var(--tab-h)) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%);
+  transition: transform .6s cubic-bezier(0.22, 1, 0.36, 1), background-color .4s;
+}
+.tj-folder-tab {
+  display: flex; align-items: center; gap: .9rem; height: var(--tab-h); width: var(--tab-w);
+  padding-inline: 1.25rem; color: var(--muted-foreground); transition: color .4s;
+}
+.tj-folder-arrow { color: var(--muted-foreground); transition: color .4s, transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-folder:is(:hover, :focus-visible) { transform: translateY(-.5rem); }
+.tj-folder:is(:hover, :focus-visible) .tj-folder-tab,
+.tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { color: var(--accent); }
+.tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { transform: translate(.2rem, -.2rem); }
+.tj-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .tj-folder, .tj-folder-arrow { transition: none; }
+  .tj-folder:is(:hover, :focus-visible), .tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { transform: none; }
+}
+/* PRODEST: o índice preso acende o sistema em leitura. */
+.tj-sys-link { color: var(--muted-foreground); transition: color .4s, transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-sys-link.is-on { transform: translateX(.75rem); }
+.tj-sys-link.is-on { color: var(--foreground); }
+.tj-sys-link.is-on span:first-child { color: var(--accent); }
+
+
+/* Linha do tempo com JS (toda largura): a seção ganha a altura do percurso e o palco fica preso por
+   sticky (sem pin do ScrollTrigger: sticky não conta como CLS e não treme na rolagem por toque).
+   Sem JS ou com movimento reduzido, fica a lista vertical no celular e a faixa parada no computador. */
+.tj-js .tj-tl { display: block; min-height: 0; padding-block: 0; }
+.tj-js .tj-tl-stage { position: sticky; top: 0; height: 100lvh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+@media (max-width: 1023px) {
+  .tj-js .tj-tl-track { flex-direction: row; width: max-content; gap: 0; }
+  .tj-js .tj-tl-item { width: min(78vw, 26rem); padding-right: 2.5rem; }
+}
+
+
+/* ---- Trajetória · 06 Daqui pra frente: grade viva (molde Longbow) ----
+   As posições das linhas são frações da cena (--x1..--x3, --y1..--y2). Linhas, cruzes, recortes dos
+   painéis e o texto andam por transform e clip-path: nada muda de tamanho no layout (CLS zero).
+   --w e --h são a largura e a altura visível da cena, gravadas pelo JS; sem JS valem 100vw e 100lvh. */
+.tj-next { --x1: .25; --x2: .5; --x3: .75; --y1: .24; --y2: .7; --w: 100vw; --h: 100lvh; position: relative; }
+.tj-next-stage { height: 100lvh; min-height: 36rem; }
+.tj-js .tj-next-stage { position: sticky; top: 0; }
+.tj-grid { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.tj-gl { position: absolute; left: 0; top: 0; background: rgb(255 255 255 / .16); }
+.tj-gl-v { width: 1px; height: 100%; transform: translate3d(calc(var(--x) * var(--w)), 0, 0); }
+.tj-gl-h { height: 1px; width: 100%; transform: translate3d(0, calc(var(--y) * var(--h)), 0); }
+.tj-gx { position: absolute; left: 0; top: 0; width: 11px; height: 11px;
+  transform: translate3d(calc(var(--x) * var(--w) - 5px), calc(var(--y) * var(--h) - 5px), 0); }
+.tj-gx::before, .tj-gx::after { content: ""; position: absolute; background: rgb(255 255 255 / .7); }
+.tj-gx::before { left: 5px; top: 0; width: 1px; height: 11px; }
+.tj-gx::after { top: 5px; left: 0; height: 1px; width: 11px; }
+/* Rótulo e fatos na margem da grade, fora dos cartões. */
+.tj-meta { position: absolute; inset: auto 0 0 0; z-index: 30; display: flex; justify-content: space-between;
+  gap: 1rem; padding: 1.5rem; pointer-events: none; }
+/* Sem JS ou com movimento reduzido: os três cartões em lista, na base da cena. */
+.tj-cards { position: absolute; inset: auto 0 4rem 0; z-index: 20; display: grid; gap: 1px;
+  list-style: none; margin: 0; padding: 0; }
+.tj-cell { background: rgb(11 12 15 / .84); }
+.tj-cell-in { padding: 1.5rem; }
+@media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
+/* Com JS: cada cartão ocupa o quadrado inteiro da grade, entre as linhas l, r, t (--y1) e b (--y2).
+   O conteúdo tem o tamanho do quadrado no seu estado (--cwpx/--chpx) e o JS ajusta o título até
+   título e texto preencherem o quadrado. --o abre de baixo para cima, --q fecha de baixo para cima. */
+.tj-js .tj-cards { inset: 0; display: block; }
+.tj-js .tj-cell { --o: 0; --q: 0; --b: var(--y2);
+  position: absolute; inset: 0;
+  clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
+    calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
+.tj-js .tj-cell-in { position: absolute; left: 0; top: 0; container-type: size;
+  width: var(--cwpx); height: var(--chpx);
+  display: flex; flex-direction: column; justify-content: space-between; padding: clamp(1.25rem, 2.2vw, 2.5rem);
+  transform: translate3d(calc(var(--l) * var(--w)), calc(var(--t) * var(--h)), 0); }
+.tj-js .tj-cell-in p { margin: 0; max-width: none; font-size: min(5.6cqw, 6cqh); line-height: 1.45; }
+.tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); }
+.tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); }
+@media (max-width: 1023px) {
+  .tj-next { --y1: .62; --y2: .92; }
+  .tj-meta { inset: 0 0 auto 0; flex-direction: column; padding-top: 4.75rem; }
+  .tj-cell-l { --r: var(--x3); }
+  .tj-cell-r { --l: var(--x1); }
+}
+
+/* Abertura: na tela em pé não há efeito de profundidade (o título fica embaixo, longe do rosto, e
+   nenhuma letra passa por trás da pessoa): o recorte some. */
+/* inline-block: a divisão do título em linhas (SplitText) mantém a palavra inteira e medível. */
+[data-tj-behind] { display: inline-block; }
+@media (max-aspect-ratio: 1/1) { .tj-hero-cut { display: none; } }
+
+/* Índice de ferramentas: sem JS, tudo legível; com JS, só a linha no centro acende e avança um pouco. */
+/* Apagado pela cor (não por opacidade), no mínimo do contraste para texto grande (3:1); a legenda
+   pequena fica com a cor própria (4,5:1). */
+.tj-js .tj-index-row > span:first-child { color: rgb(243 243 243 / .4); transition: color .35s ease; }
+.tj-js .tj-index-row { transition: transform .5s cubic-bezier(.22,1,.36,1); }
+.tj-js .tj-index-row.is-on > span:first-child { color: rgb(243 243 243); }
+.tj-js .tj-index-row.is-on { transform: translateX(clamp(.75rem, 2vw, 2rem)); }
+@media (prefers-reduced-motion: reduce) { .tj-js .tj-index-row.is-on { transform: none; } }
