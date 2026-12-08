@@ -414,6 +414,7 @@
       ],
       "message_label": "Conte sobre o projeto",
       "message_placeholder": "O que você quer construir? Qual o objetivo? Tem referências de sites que gosta?",
+      "more_label": "Mais detalhes (opcional): WhatsApp, empresa, investimento e prazo",
       "submit": "Enviar briefing",
       "sending": "Enviando...",
       "success_title": "Briefing recebido!",
@@ -433,6 +434,7 @@
     },
     "direct_label": "Contato direto",
     "direct_text": "Prefere pular o formulário? Fale agora com o estúdio:",
+    "next_label": "O que acontece depois",
     "cta_fill": "Preencher briefing"
   },
   "contact": {
