@@ -58,6 +58,10 @@ function buildWipe(lines: Element[], o: Wipe) {
 
 // Os efeitos valem em toda largura; o que muda no celular são as medidas, lidas na hora.
 const ALL = "(min-width: 0px)";
+// Pino por transform só onde o Lenis conduz a rolagem (roda do mouse). No toque a rolagem é nativa,
+// em outra thread, e o pino por transform treme (doc do ScrollTrigger, pinType): lá vai "fixed".
+const pinType = (): "fixed" | "transform" =>
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "transform" : "fixed";
 
 export function TrajectoryMotion() {
   useEffect(() => {
@@ -68,6 +72,8 @@ export function TrajectoryMotion() {
       return;
     }
     root.classList.add("tj-js");
+    // A barra de endereço do celular aparece e some na rolagem: sem isso cada vez recalcula e pula.
+    ScrollTrigger.config({ ignoreMobileResize: true });
     const splits: SplitText[] = [];
     const mm = gsap.matchMedia();
     const cleanups: (() => void)[] = [
@@ -145,7 +151,7 @@ export function TrajectoryMotion() {
         gsap
           .timeline({
             defaults: { ease: "none" },
-            scrollTrigger: { trigger: hero, start: "top top", end: "+=200%", pin: true, pinType: "transform", scrub: true, invalidateOnRefresh: true },
+            scrollTrigger: { trigger: hero, start: "top top", end: "+=200%", pin: true, pinType: pinType(), scrub: true, invalidateOnRefresh: true },
           })
           .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
           .fromTo(
@@ -202,7 +208,7 @@ export function TrajectoryMotion() {
             start: "center center",
             end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
             pin: true,
-            pinType: "transform",
+            pinType: pinType(),
             scrub: 0.4,
             onUpdate: () => {
               const t = acc.time();
@@ -232,7 +238,7 @@ export function TrajectoryMotion() {
       }
     });
 
-    // Trilho horizontal: depois dos pinos de cima, na ordem da página.
+    // Trilho horizontal (sticky, sem pin): depois dos pinos de cima, na ordem da página.
     mm.add(ALL, () => {
       if (!tl || !track) return;
       const box = track.parentElement;
@@ -242,11 +248,20 @@ export function TrajectoryMotion() {
         const inner = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
         return Math.max(0, track.scrollWidth - inner);
       };
+      // Altura da seção = palco (uma tela) + o quanto o trilho anda. O palco fica preso por sticky.
+      const stage = tl.querySelector<HTMLElement>(".tj-tl-stage");
+      const size = () => gsap.set(tl, { height: (stage?.clientHeight ?? window.innerHeight) + dist() });
+      size();
+      ScrollTrigger.addEventListener("refreshInit", size);
       gsap.to(track, {
         x: () => -dist(),
         ease: "none",
-        scrollTrigger: { trigger: tl, start: "top top", end: () => `+=${dist()}`, pin: true, pinType: "transform", scrub: true, invalidateOnRefresh: true },
+        scrollTrigger: { trigger: tl, start: "top top", end: "bottom bottom", scrub: true, invalidateOnRefresh: true },
       });
+      return () => {
+        ScrollTrigger.removeEventListener("refreshInit", size);
+        gsap.set(tl, { clearProps: "height" });
+      };
     });
 
     // ---- PRODEST: o índice preso acende o sistema em leitura

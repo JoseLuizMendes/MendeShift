@@ -563,10 +563,13 @@ body:has(.tj-hero) .portfolio-header {
 .tj-sys-link.is-on span:first-child { color: var(--accent); }
 
 
-/* Trajetória no celular e tablet: com JS, a linha do tempo vira trilho horizontal preso, como no
-   computador (sem JS ou com movimento reduzido, fica a lista vertical). */
+/* Linha do tempo com JS (toda largura): a seção ganha a altura do percurso e o palco fica preso por
+   sticky (sem pin do ScrollTrigger: sticky não conta como CLS e não treme na rolagem por toque).
+   Sem JS ou com movimento reduzido, fica a lista vertical no celular e a faixa parada no computador. */
+.tj-js .tj-tl { display: block; min-height: 0; padding-block: 0; }
+.tj-js .tj-tl-stage { position: sticky; top: 0; height: 100svh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
 @media (max-width: 1023px) {
-  .tj-js .tj-tl { display: flex; flex-direction: column; justify-content: center; min-height: 100svh; padding-block: 4rem; }
   .tj-js .tj-tl-track { flex-direction: row; width: max-content; gap: 0; }
   .tj-js .tj-tl-item { width: min(78vw, 26rem); padding-right: 2.5rem; }
 }
+

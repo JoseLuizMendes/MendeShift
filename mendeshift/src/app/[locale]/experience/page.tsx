@@ -10,7 +10,6 @@ import { localeHref } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { ColophonSection } from "@/_components/colophon-section";
 import { TrajectoryMotion } from "@/_components/trajectory-motion";
-import { Button } from "@/_components/ui/button";
 import { Container } from "@/_components/ui/container";
 import { Eyebrow } from "@/_components/ui/section";
 
@@ -208,30 +207,32 @@ export default async function ExperiencePage({ params }: Props) {
 
         {/* 02 Linha do tempo — trilho horizontal preso na tela (sem JS, lista vertical). */}
         <section className="tj-tl overflow-x-clip py-24 md:py-32 lg:flex lg:min-h-[100svh] lg:flex-col lg:justify-center lg:py-20">
-          <Container>
-            <SectionHead eyebrow={d.timeline.eyebrow} title={d.timeline.title} />
-          </Container>
-          <Container className="mt-16 lg:mt-20">
-            <ol className="tj-tl-track flex flex-col gap-14 lg:w-max lg:flex-row lg:gap-0">
-              {d.timeline.items.map((m) => (
-                <li key={m.title} className="tj-tl-item shrink-0 lg:w-[clamp(22rem,34vw,34rem)] lg:pr-16">
-                  <span className="block font-display text-[clamp(5rem,11vw,10.5rem)] leading-[0.8] tracking-tight">{m.year}</span>
-                  <h3 className="mt-6 font-display text-3xl tracking-tight md:text-4xl">{m.title}</h3>
-                  <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">{m.detail}</p>
-                  {m.notes ? (
-                    <ul className="mt-5 space-y-1.5 font-mono text-[11px] text-foreground/80">
-                      {m.notes.map((n) => (
-                        <li key={n}>
-                          <span className="text-accent" aria-hidden="true">+ </span>
-                          {n}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ol>
-          </Container>
+          <div className="tj-tl-stage">
+            <Container>
+              <SectionHead eyebrow={d.timeline.eyebrow} title={d.timeline.title} />
+            </Container>
+            <Container className="mt-16 lg:mt-20">
+              <ol className="tj-tl-track flex flex-col gap-14 lg:w-max lg:flex-row lg:gap-0">
+                {d.timeline.items.map((m) => (
+                  <li key={m.title} className="tj-tl-item shrink-0 lg:w-[clamp(22rem,34vw,34rem)] lg:pr-16">
+                    <span className="block font-display text-[clamp(5rem,11vw,10.5rem)] leading-[0.8] tracking-tight">{m.year}</span>
+                    <h3 className="mt-6 font-display text-3xl tracking-tight md:text-4xl">{m.title}</h3>
+                    <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">{m.detail}</p>
+                    {m.notes ? (
+                      <ul className="mt-5 space-y-1.5 font-mono text-[11px] text-foreground/80">
+                        {m.notes.map((n) => (
+                          <li key={n}>
+                            <span className="text-accent" aria-hidden="true">+ </span>
+                            {n}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </Container>
+          </div>
         </section>
 
         {/* 03 PRODEST — índice preso à esquerda que acende o sistema em leitura; à direita, um sistema por vez. */}
@@ -372,11 +373,6 @@ export default async function ExperiencePage({ params }: Props) {
               <p className="mt-6 max-w-md text-base leading-relaxed text-muted-foreground" data-tj-rise>
                 {d.next.text}
               </p>
-              <div className="mt-10" data-tj-rise>
-                <Button href="/contato" variant="primary">
-                  {d.actions.contact}
-                </Button>
-              </div>
             </div>
           </Container>
         </section>
