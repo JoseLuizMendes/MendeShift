@@ -287,7 +287,7 @@ export function Sala({
 
       <div className="sala-ui">
         <nav className="sala-back">
-          <span className="sala-mask"><Link className="sala-line" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
+          <span className="sala-mask"><Link className="sala-line sala-btn" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
           <span className="sala-mask"><Link className="sala-line" href={labels.casesHref} {...intent(labels.casesHref)}>{labels.cases}</Link></span>
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
@@ -330,7 +330,11 @@ const CSS = `
 .sala-line{display:block}
 .sala-back{position:absolute;left:var(--pad);top:calc(var(--pad) - 6px);display:grid;gap:0}
 .sala-back a{display:flex;align-items:center;min-height:24px;color:#f3f3f3;text-decoration:none;opacity:.8;transition:opacity 150ms ease-out}
-@media (hover:hover){.sala-back a:hover{opacity:1}}
+@media (hover:hover){.sala-back a:hover{opacity:1}
+.sala-back{gap:10px}
+.sala-back .sala-btn{display:inline-flex;width:fit-content;min-height:44px;padding:0 18px;border:1px solid rgb(243 243 243 / .4);background:rgb(11 12 15 / .55);font:500 11px/1 var(--font-mono),monospace;letter-spacing:.18em;text-transform:uppercase;opacity:1;transition:background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out}
+.sala-back .sala-btn:hover{background:#f3f3f3;color:#0b0c0f;border-color:#f3f3f3}
+.sala-back .sala-btn:focus-visible{outline:2px solid #f3f3f3;outline-offset:3px}}
 .sala-intro{position:absolute;left:50%;top:var(--pad);width:min(420px,34vw);margin:0}
 .sala-kicker{position:absolute;left:var(--pad);bottom:var(--pad);margin:0;display:grid;gap:1px}
 .sala-kicker span:first-child{color:#ff4d4f}

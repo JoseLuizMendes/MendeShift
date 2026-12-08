@@ -131,17 +131,13 @@ export default async function ExperiencePage({ params }: Props) {
                 dele, então as letras que cruzam o corpo passam por trás: profundidade sem 3D. */}
             <Container className="tj-hero-lead relative z-10 flex h-full items-end pb-[22svh] lg:items-center lg:pb-0 lg:pt-[12vh]">
               <p
-                className="tj-hero-word font-display text-[clamp(4rem,19vw,9rem)] uppercase leading-[0.8] tracking-tight text-foreground lg:text-[clamp(7rem,11.5vw,15rem)]"
+                className="tj-hero-word font-display text-[clamp(4rem,19vw,9rem)] uppercase leading-[0.92] tracking-tight text-foreground lg:text-[clamp(7rem,11.5vw,15rem)]"
                 data-tj-heading
               >
                 <BehindWord text={d.hero.heading} word={d.hero.headingBehind} />
               </p>
             </Container>
             <HeroArt name="founder-city" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
-            <Container className="absolute inset-x-0 bottom-0 z-30 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
-              <span>{d.hero.scroll}</span>
-              <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
-            </Container>
           </section>
           <section className="tj-hero-panel relative overflow-hidden bg-foreground text-background">
             <Container className="tj-hero-band py-10 lg:py-14">
@@ -382,14 +378,9 @@ export default async function ExperiencePage({ params }: Props) {
             </div>
             <ol className="tj-cards">
               {d.next.items.map((it, i) => (
-                <li key={it.tag} className={`tj-cell tj-cell-${i % 2 ? "r" : "l"}`} data-tj-cell>
+                <li key={it.title} className={`tj-cell tj-cell-${i % 2 ? "r" : "l"}`} data-tj-cell>
                   <div className="tj-cell-in">
-                    <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
-                      <span className="text-accent">{String(i + 1).padStart(2, "0")}</span>
-                      <span aria-hidden="true"> · </span>
-                      <span data-tj-tag>{it.tag}</span>
-                    </p>
-                    <h3 className="mt-5 font-display text-[clamp(2.25rem,4vw,4.5rem)] leading-[0.92] tracking-tight" data-tj-up>
+                    <h3 className="font-display text-[clamp(2.25rem,4vw,4.5rem)] leading-[0.92] tracking-tight" data-tj-up>
                       {it.title}
                     </h3>
                     <p className="mt-5 max-w-[34ch] text-sm leading-relaxed text-muted-foreground lg:text-base" data-tj-up>

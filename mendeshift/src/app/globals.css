@@ -599,10 +599,10 @@ body:has(.tj-hero) .portfolio-header {
 .tj-cell { background: rgb(11 12 15 / .84); }
 .tj-cell-in { padding: 1.5rem; }
 @media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
-/* Com JS: cada cartão é a célula entre as linhas l, r e a linha de cima t; a altura (--hh) é a do
-   próprio texto, medida pelo JS. --o abre de baixo para cima, --q fecha de baixo para cima. */
+/* Com JS: cada cartão é a célula inteira entre as linhas l, r, t (--y1) e b (--y2), do tamanho do
+   quadrado da grade. --o abre de baixo para cima, --q fecha de baixo para cima. */
 .tj-js .tj-cards { inset: 0; display: block; }
-.tj-js .tj-cell { --o: 0; --q: 0; --hh: .4; --b: min(1, calc(var(--t) + var(--hh)));
+.tj-js .tj-cell { --o: 0; --q: 0; --b: var(--y2);
   position: absolute; inset: 0;
   clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
     calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
@@ -611,7 +611,7 @@ body:has(.tj-hero) .portfolio-header {
 .tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); --cw: 28vw; }
 .tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); --cw: 28vw; }
 @media (max-width: 1023px) {
-  .tj-next { --y1: .66; --y2: .9; }
+  .tj-next { --y1: .62; --y2: .92; }
   .tj-meta { inset: 0 0 auto 0; flex-direction: column; padding-top: 4.75rem; }
   .tj-cell-l { --r: var(--x3); --cw: 70vw; }
   .tj-cell-r { --l: var(--x1); --cw: 70vw; }

@@ -29,6 +29,12 @@
 
 .portfolio-lead { color: var(--muted-foreground); line-height: 1.55; }
 
+/* Cabeçalho em largura total (sem o limite de 100rem do frame): marca e menu nas extremidades. */
+.portfolio-header .portfolio-frame {
+  width: 100%;
+  padding-inline: clamp(1rem, 2.5vw, 2.5rem);
+}
+
 .portfolio-header {
   position: relative;
   z-index: 55;

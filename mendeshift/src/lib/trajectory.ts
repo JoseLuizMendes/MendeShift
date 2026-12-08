@@ -31,7 +31,6 @@ export type TrajectoryData = {
     facts: { label: string; value: string }[];
     /** Título gigante, já quebrado em linhas (a animação move linha a linha). */
     titleLines: string[];
-    scroll: string;
   };
   now: {
     eyebrow: string;
@@ -61,7 +60,7 @@ export type TrajectoryData = {
   };
   stack: { eyebrow: string; title: string; groups: { label: string; items: string[] }[] };
   /** Seção final: três cartões que se revezam na grade (esquerda, direita, esquerda). */
-  next: { eyebrow: string; items: { tag: string; title: string; text: string }[]; portraitAlt: string };
+  next: { eyebrow: string; items: { title: string; text: string }[]; portraitAlt: string };
   actions: { projects: string; contact: string };
 };
 
@@ -78,7 +77,6 @@ const pt: TrajectoryData = {
       { label: "Desde", value: "2024" },
     ],
     titleLines: ["José Luiz Mendes,", "engenheiro de software", "e fundador do MendeShift"],
-    scroll: "Role",
   },
   now: {
     eyebrow: "01 / Agora",
@@ -193,10 +191,10 @@ const pt: TrajectoryData = {
     lead: "Desenhados e construídos por mim, do layout ao banco de dados, com gente real usando.",
     open: "Ver case",
     items: [
-      { slug: "dr-gabriel-cavalcante-web", detail: "Site da clínica e hub da equipe no mesmo sistema: agenda, pacientes, serviços e horários de duas unidades, com testes de unidade e ponta a ponta." },
-      { slug: "mendebot", detail: "Bot de Telegram em produção no Google Cloud Run: fila de ofertas no PostgreSQL, publicação por horário e painel web. O site tem uma cabeça de robô em 3D guiada pela rolagem." },
       { slug: "belessence", detail: "Loja e agenda do salão no mesmo painel. Um bloqueio no banco impede que duas reservas ocupem o mesmo horário." },
       { slug: "bipday", detail: "App instalável para pessoas com TDAH, com notificações no celular, contas separadas por usuário e rotinas que se repetem." },
+      { slug: "dr-gabriel-cavalcante-web", detail: "Site da clínica e hub da equipe no mesmo sistema: agenda, pacientes, serviços e horários de duas unidades, com testes de unidade e ponta a ponta." },
+      { slug: "mendebot", detail: "Bot de Telegram em produção no Google Cloud Run: fila de ofertas no PostgreSQL, publicação por horário e painel web. O site tem uma cabeça de robô em 3D guiada pela rolagem." },
       { slug: "wedding-platform", detail: "Pagamentos reais pelo Mercado Pago, confirmação de presença e galeria em que os convidados enviam as fotos." },
     ],
     self: "E este site: 99/100 no Real Experience Score, 8 ms até responder ao primeiro toque e nenhum deslocamento de layout, medidos com visitantes reais no Vercel Speed Insights.",
@@ -216,9 +214,9 @@ const pt: TrajectoryData = {
   next: {
     eyebrow: "06 / Daqui pra frente",
     items: [
-      { tag: "Foco", title: "Sites que prendem a atenção.", text: "Web design de alto padrão: bonito, rápido e com uma experiência que o visitante lembra." },
-      { tag: "Sistemas", title: "Da tela ao banco de dados.", text: "Sistemas web inteiros, desenhados e construídos por mim, do layout ao banco." },
-      { tag: "Ferramentas", title: "IA a favor de quem me contrata.", text: "Uso Claude e GPT para tirar o melhor dessas ferramentas, do esboço ao lançamento." },
+      { title: "Sites que prendem a atenção.", text: "Web design de alto padrão: bonito, rápido e com uma experiência que o visitante lembra." },
+      { title: "Da tela ao banco de dados.", text: "Sistemas web inteiros, desenhados e construídos por mim, do layout ao banco." },
+      { title: "IA a favor de quem me contrata.", text: "Uso Claude e GPT para tirar o melhor dessas ferramentas, do esboço ao lançamento." },
     ],
     portraitAlt: "Retrato em preto e branco de José Luiz Mendes, de perfil",
   },
@@ -238,7 +236,6 @@ const en: TrajectoryData = {
       { label: "Since", value: "2024" },
     ],
     titleLines: ["José Luiz Mendes,", "software engineer", "and founder of MendeShift"],
-    scroll: "Scroll",
   },
   now: {
     eyebrow: "01 / Now",
@@ -353,10 +350,10 @@ const en: TrajectoryData = {
     lead: "Designed and built by me, from layout to database, with real people using them.",
     open: "View case",
     items: [
-      { slug: "dr-gabriel-cavalcante-web", detail: "The clinic's website and the team's hub in one system: schedule, patients, services and hours for two locations, with unit and end-to-end tests." },
-      { slug: "mendebot", detail: "A Telegram bot in production on Google Cloud Run: an offer queue in PostgreSQL, scheduled publishing and a web panel. Its site has a 3D robot head driven by the scroll." },
       { slug: "belessence", detail: "Store and salon booking in one panel. A database lock keeps two bookings from claiming the same slot." },
       { slug: "bipday", detail: "An installable app for people with ADHD, with phone notifications, per-user accounts and recurring routines." },
+      { slug: "dr-gabriel-cavalcante-web", detail: "The clinic's website and the team's hub in one system: schedule, patients, services and hours for two locations, with unit and end-to-end tests." },
+      { slug: "mendebot", detail: "A Telegram bot in production on Google Cloud Run: an offer queue in PostgreSQL, scheduled publishing and a web panel. Its site has a 3D robot head driven by the scroll." },
       { slug: "wedding-platform", detail: "Real payments through Mercado Pago, RSVP and a gallery where guests upload their photos." },
     ],
     self: "And this site: 99/100 Real Experience Score, 8 ms to respond to the first tap and zero layout shift, measured with real visitors on Vercel Speed Insights.",
@@ -376,9 +373,9 @@ const en: TrajectoryData = {
   next: {
     eyebrow: "06 / From here on",
     items: [
-      { tag: "Focus", title: "Sites that hold attention.", text: "High-end web design: beautiful, fast and with an experience visitors remember." },
-      { tag: "Systems", title: "From screen to database.", text: "Whole web systems, designed and built by me, from layout to database." },
-      { tag: "Tools", title: "AI working for my clients.", text: "I use Claude and GPT to get the best out of these tools, from first sketch to launch." },
+      { title: "Sites that hold attention.", text: "High-end web design: beautiful, fast and with an experience visitors remember." },
+      { title: "From screen to database.", text: "Whole web systems, designed and built by me, from layout to database." },
+      { title: "AI working for my clients.", text: "I use Claude and GPT to get the best out of these tools, from first sketch to launch." },
     ],
     portraitAlt: "Black-and-white profile portrait of José Luiz Mendes",
   },

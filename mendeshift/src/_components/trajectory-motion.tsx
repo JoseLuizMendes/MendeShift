@@ -63,6 +63,11 @@ const ALL = "(min-width: 0px)";
 // em outra thread, e o pino por transform treme (doc do ScrollTrigger, pinType): lá vai "fixed".
 const pinType = (): "fixed" | "transform" =>
   window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "transform" : "fixed";
+// No toque a rolagem nativa tem inércia: um gesto rápido atravessava a cena inteira num instante e o
+// efeito "quebrava". Lá as cenas presas seguem a rolagem com atraso suave (scrub em segundos) e a
+// abertura fica mais longa. No mouse o Lenis já suaviza; mantém o valor de cada cena.
+const isTouch = () => !window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+const scrubFor = (mouse: true | number) => (isTouch() ? 1 : mouse);
 
 export function TrajectoryMotion() {
   // Abertura: a palavra marcada (data-tj-behind) fica meio atrás de quem está na foto. O JS acha a borda
@@ -262,7 +267,7 @@ export function TrajectoryMotion() {
         gsap
           .timeline({
             defaults: { ease: "none" },
-            scrollTrigger: { trigger: hero, start: "top top", end: "+=200%", pin: true, pinType: pinType(), scrub: true, invalidateOnRefresh: true },
+            scrollTrigger: { trigger: hero, start: "top top", end: () => (isTouch() ? "+=260%" : "+=200%"), pin: true, pinType: pinType(), scrub: scrubFor(true), invalidateOnRefresh: true },
           })
           .to(leadBox, { y: () => -H() * 0.35, opacity: 0, duration: 0.6 }, 0.04)
           .fromTo(
@@ -320,7 +325,7 @@ export function TrajectoryMotion() {
             end: () => `+=${(rows.length - 1) * window.innerHeight * 0.6}`,
             pin: true,
             pinType: pinType(),
-            scrub: 0.4,
+            scrub: scrubFor(0.4),
             onUpdate: () => {
               const t = acc.time();
               let k = 0;
@@ -367,7 +372,7 @@ export function TrajectoryMotion() {
       gsap.to(track, {
         x: () => -dist(),
         ease: "none",
-        scrollTrigger: { trigger: tl, start: "top top", end: "bottom bottom", scrub: true, invalidateOnRefresh: true },
+        scrollTrigger: { trigger: tl, start: "top top", end: "bottom bottom", scrub: scrubFor(true), invalidateOnRefresh: true },
       });
       return () => {
         ScrollTrigger.removeEventListener("refreshInit", size);
@@ -384,26 +389,19 @@ export function TrajectoryMotion() {
       if (!next || !nextStage) return;
       const desk = Boolean(ctx.conditions?.desk);
       const cells = gsap.utils.toArray<HTMLElement>("[data-tj-cell]", next);
-      const scr = [
-        ...gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next),
-        ...gsap.utils.toArray<HTMLElement>("[data-tj-tag]", next),
-      ];
+      const scr = gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next);
       const span = () => window.innerHeight * 3.2;
       const size = () => {
         next.style.setProperty("--w", `${nextStage.clientWidth}px`);
         next.style.setProperty("--h", `${window.innerHeight}px`);
-        cells.forEach((c) => {
-          const inn = c.querySelector<HTMLElement>(".tj-cell-in");
-          if (inn) c.style.setProperty("--hh", (inn.offsetHeight / window.innerHeight).toFixed(4));
-        });
         gsap.set(next, { height: nextStage.offsetHeight + span() });
       };
 
       // Posições das linhas [x1, x2, x3, y1, y2] por estado: 0 é a entrada; 1–3 são os cartões.
       // Cartão da esquerda vai de 0 a x1 (desktop) ou x3 (celular); o da direita, de x3 (ou x1) a 1.
       const K = desk
-        ? [[0.25, 0.5, 0.75, 0.24, 0.7], [0.32, 0.5, 0.78, 0.16, 0.6], [0.22, 0.46, 0.68, 0.16, 0.66], [0.31, 0.56, 0.76, 0.16, 0.58]]
-        : [[0.25, 0.5, 0.75, 0.66, 0.9], [0.2, 0.5, 0.75, 0.6, 0.94], [0.27, 0.55, 0.8, 0.6, 0.94], [0.22, 0.45, 0.75, 0.6, 0.94]];
+        ? [[0.25, 0.5, 0.75, 0.24, 0.72], [0.32, 0.5, 0.78, 0.16, 0.64], [0.22, 0.46, 0.68, 0.16, 0.68], [0.31, 0.56, 0.76, 0.16, 0.62]]
+        : [[0.25, 0.5, 0.75, 0.62, 0.92], [0.2, 0.5, 0.75, 0.55, 0.9], [0.27, 0.55, 0.8, 0.55, 0.9], [0.22, 0.45, 0.75, 0.55, 0.9]];
       const keys = ["x1", "x2", "x3", "y1", "y2"] as const;
       const st: Record<(typeof keys)[number], number> = { x1: K[0][0], x2: K[0][1], x3: K[0][2], y1: K[0][3], y2: K[0][4] };
       const cs = cells.map(() => ({ o: 0, q: 0 }));
@@ -433,7 +431,6 @@ export function TrajectoryMotion() {
           duration: 0.5,
           ease: "none",
         });
-      const nMeta = scr.length - cells.length;
       const cardSplits = cells.map((c) =>
         gsap.utils.toArray<HTMLElement>("[data-tj-up]", c).map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "auto" })),
       );
@@ -443,16 +440,15 @@ export function TrajectoryMotion() {
       const tlx = gsap.timeline({
         defaults: { ease: "power2.inOut" },
         onUpdate: apply,
-        scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: 0.6, invalidateOnRefresh: true },
+        scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: scrubFor(0.6), invalidateOnRefresh: true },
       });
-      for (let m = 0; m < nMeta; m++) tlx.add(scrambleIn(scr[m], texts[m] ?? ""), 0.1 + m * 0.2);
+      for (let m = 0; m < scr.length; m++) tlx.add(scrambleIn(scr[m], texts[m] ?? ""), 0.1 + m * 0.2);
       cells.forEach((_, i) => {
         const k = K[i + 1] ?? K[0];
         const at = i === 0 ? 0.2 : tlx.duration();
         tlx
           .to(st, { x1: k[0], x2: k[1], x3: k[2], y1: k[3], y2: k[4], duration: 0.9 }, at)
           .to(cs[i], { o: 1, duration: 0.8, ease: "power3.inOut" }, at + 0.1)
-          .add(scrambleIn(scr[nMeta + i], texts[nMeta + i] ?? ""), at + 0.45)
           .to(cardLines[i], { yPercent: 0, stagger: 0.06, duration: 0.6, ease: "power3.out" }, at + 0.5)
           .to({}, { duration: 0.8 });
         if (i < cells.length - 1) {
@@ -486,7 +482,7 @@ export function TrajectoryMotion() {
         cardSplits.flat().forEach((sp) => sp.revert());
         scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
         ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
-        cells.forEach((c) => ["--o", "--q", "--hh"].forEach((p) => c.style.removeProperty(p)));
+        cells.forEach((c) => ["--o", "--q"].forEach((p) => c.style.removeProperty(p)));
         gsap.set(next, { clearProps: "height" });
       };
     });
