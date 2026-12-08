@@ -6,14 +6,90 @@ date: "2026-11-11"
 tags: ["architecture","payments"]
 ---
 
-On [my wedding site](/en/projetos/wedding-platform), the event date set the order of work. The first journeys to finish were the ones guests needed to confirm attendance and contribute to the gift list.
+On [my wedding site](/en/projetos/wedding-platform), the event date set the order of work. There were about 200 guests and two events: the bridal shower and the wedding. Each one had its own RSVP list and gift list, plus a honeymoon fund paid through Mercado Pago. After the party, a gallery where any guest could upload photos.
 
-## Checkout and payment confirmation
+A system like this gets no second chance. If payment breaks on the day, there is no "we'll fix it next sprint". So every flow started from one question: what happens when the network, the guest or the provider does the wrong thing?
 
-Mercado Pago checkout is part of the guest journey. Payment confirmation arrives through a webhook from the provider. That message can arrive more than once, so the handler checks whether the contribution has already been approved before repeating the work.
+## RSVP without an account
 
-## The gallery after the celebration
+Nobody creates an account to go to a wedding. The RSVP asks for a name, a contact and an optional message. The two events have separate tables, because the shower list is not the wedding list and the admin panel needed to show each one its own way.
 
-The shared gallery had a different requirement. Guests needed to upload photos without creating accounts. The flow uses temporary access and uploads the file directly to storage, so the application server does not need to relay the entire photo.
+It looks small, and that is on purpose. Every extra field is one more guest who doesn't finish the form.
 
-The case describes the decisions behind each flow and shows the public page that guests used to reach RSVP.
+## Reserving a gift without exposing a phone number
+
+The gift list had a classic problem: two guests buying the same pan. The answer was a reservation. The guest picks a gift, enters a name and phone number and gets a 6-digit code. The gift leaves the list for 48 hours.
+
+The phone number is there to recover the code, not to be shown. It is stored as a SHA-256 hash, and the panel only shows a masked version:
+
+```ts
+export function hashPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return createHash('sha256').update(digits).digest('hex');
+}
+```
+
+If the guest loses the code, they type the phone number again. The system compares the hashes and, if they match, issues a new code. With the code, the guest can cancel the reservation or mark the gift as bought.
+
+The reservation route accepts at most 10 requests every 10 minutes per origin. A gift list open on the internet is an invitation for someone to reserve everything as a joke.
+
+For guests who preferred to buy straight from a store, the panel has a switch per event: show the list or show the store links. Switching needs no deploy.
+
+## Payment is confirmed by the provider, not the browser
+
+The honeymoon fund uses Mercado Pago checkout. The flow has three steps:
+
+1. When the guest clicks pay, the server creates the preference on Mercado Pago and stores a **pending** contribution.
+2. The guest pays outside the site.
+3. Mercado Pago notifies the server through the webhook. Only then does the contribution become **approved** and the amount count toward the goal.
+
+The rule: the "thank you" page confirms nothing. Anyone can open it, with any parameter in the URL. The provider is the one who confirms.
+
+That is why the webhook checks the signature before reading the payment. Mercado Pago signs each notification with HMAC-SHA256 over the payment id, the request id and the timestamp. The server redoes the math with the secret and compares in constant time:
+
+```ts
+const signedString = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
+```
+
+A notification without a valid signature gets a 401 and stops there. With a valid signature, the server still doesn't trust the body: it fetches the full payment from the Mercado Pago API and decides by the status that comes from there.
+
+Approving the contribution and adding the amount to the goal happen in the same database transaction. Either both happen or neither does. The honeymoon progress bar never shows a number the contribution list can't explain.
+
+A rejected, cancelled or refunded payment deletes the pending contribution.
+
+## Repeated notifications
+
+Mercado Pago can send the same notification more than once. If the network drops before it gets a response, it tries again. A naive webhook counts the same payment twice.
+
+The routine tries three things in order: approve the pending contribution by preference id; if none is found, look for an already approved contribution with the same transaction id; if there is none either, create a new approved contribution. The transaction id is unique in the database, so the same payment never becomes two rows.
+
+When something fails during processing, the webhook still answers 200 and logs the error for manual review. That was a deliberate choice: with a fixed date, I'd rather see the error in the log and fix it by hand than let the provider keep retrying on top of a broken state.
+
+## The gallery after the party
+
+The collaborative gallery had a different need. Guests should upload photos from their phones without creating an account.
+
+Phone photos are heavy. Pushing each one through the application server would be slow and expensive. The upload goes straight from the browser to Cloudinary, with a signed upload:
+
+1. The browser asks the server for a signature.
+2. The server signs folder and timestamp with the secret, which never leaves it.
+3. The browser sends the photo to Cloudinary with that signature.
+4. The browser tells the server, which checks that the URL and the photo id belong to the gallery folder before saving.
+
+The signature route accepts 8 requests every 10 minutes per origin, so it doesn't become a free signature source. The form has a hidden field that only bots fill in. And each phone number uploads one photo: the second attempt gets a 409.
+
+## What I would fix today
+
+Writing this made me reread the code calmly, and three points need fixing.
+
+**The reservation checks, then writes.** The service reads the gift, sees it is free and only then writes the reservation. Two guests clicking in the same second can pass the check together. The right way is a single conditional write: reserve only where the gift is still free, and check whether any row changed.
+
+**Approval doesn't look at the current status.** The webhook's first attempt approves by preference id without checking whether the contribution was already approved. A repeated notification can add the amount to the goal twice. The fix is the same idea: approve only where the status is still pending.
+
+**The emergency button trusts too much.** While the webhook wasn't working in production, I added a panel route that approves pending contributions from the last hour. It doesn't ask Mercado Pago. It solved the moment, but it's exactly the kind of shortcut that should have been deleted afterwards.
+
+With 200 guests, failures like these almost never show up: two people rarely click in the same second. But a system that works because traffic is low is not a reliable system.
+
+## What stays
+
+The case brings together the decisions for each journey and shows the public page guests used to RSVP. If you're building something with a fixed date, this is the lesson I'd take: write each flow thinking about what goes wrong, let the provider be the source of truth, and reread the code once the rush is over.
