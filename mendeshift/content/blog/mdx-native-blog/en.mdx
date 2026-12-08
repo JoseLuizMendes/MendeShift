@@ -6,16 +6,49 @@ date: "2026-08-08"
 tags: ["architecture", "opinion", "nextjs"]
 ---
 
-Most developer blogs live on a third-party platform. That is a perfectly good default — until the blog is part of a site whose whole point is to demonstrate how you build things.
+Most dev blogs live on a third-party platform. That's a good default, until the blog is part of a site whose whole purpose is to show **how** you build things.
 
-For MendeShift I wanted the writing to be **part of the codebase**: versioned in git, reviewed like any other change, and rendered at build time with zero backend. No CMS, no database, no runtime fetch.
+On MendeShift I wanted the writing to be part of the code: versioned in Git, reviewed like any other change and rendered at build time. No database and no content fetching at runtime.
 
-## The shape of a post
+This post covers how it was put together, what each decision solves and what changed when I needed a panel to write in.
 
-Each post is a folder with one MDX file per language:
+## A post is a folder
+
+Each post is a folder in `content/blog/`, with one file per language:
+
+```
+content/blog/reservas-sem-sobreposicao/
+  pt.mdx
+  en.mdx
+```
+
+The file starts with a YAML header (title, slug, description, date, topics and draft) and continues with the text in MDX. The folder is the post's identity. The slug can differ per language, because a Portuguese URL should be in Portuguese.
+
+## The header is validated, not trusted
+
+A typo in the header can't become a broken page in production. So the header goes through a Zod schema before anything else:
+
+- the slug must be kebab-case;
+- the date must be a real date in `YYYY-MM-DD` format, not just look like one;
+- topics are normalized: trimmed, lowercase, no empty items;
+- draft is false unless someone says otherwise.
+
+If something fails, the build stops with a message that names the file and the field:
+
+```
+Frontmatter inválido em content/blog/<folder>/en.mdx — date: date não é uma data válida
+```
+
+After reading every file, the index checks a rule the schema alone can't see: two posts can't share a slug in the same language. If they do, the build stops and says which folders clash.
+
+## Pure functions, disk on the outside
+
+The most important part doesn't show on screen. The blog's data layer is split in two:
+
+- **The pure core.** Functions that take already-loaded posts and return data: list by language, find a post, collect topics, generate static routes. None of them touch the disk.
+- **The reading shell.** A thin function that reads the folders, builds the index once, caches it and hands it to the core.
 
 ```ts
-// src/lib/blog.ts — the pure core, no filesystem in sight
 export function listPostsFromIndex(
   index: LoadedPost[],
   locale: Locale,
@@ -28,14 +61,45 @@ export function listPostsFromIndex(
 }
 ```
 
-The data layer is a set of **pure functions** — they take parsed posts and return data. Reading files from disk is a thin shell on top. That separation is the whole game: it is the seam I can unit-test without touching the filesystem, and the seam I'd swap if I ever moved to a CMS.
+That split buys two things. First, fast tests: the blog's rules are tested with in-memory data, without creating any file. Second, cheap replacement: if the content ever comes from somewhere else, only the shell changes.
+
+## Two languages, no missing pages
+
+The site has Portuguese and English. Not every post needs to exist in both from day one.
+
+When a post only exists in one language, the other language's page shows the available version and says so. The index generates static routes for those cases too, so the page exists at build time instead of returning a 404. The language toggle goes to the equivalent slug, and the alternate-language tags in the `<head>` tell search engines which page translates which.
+
+## What comes out of the build
+
+Because everything is a file, the build produces, alongside the pages:
+
+- the RSS feed for each language, at `/blog/feed.xml` and `/en/blog/feed.xml`;
+- the post list in `llms.txt`, so AI assistants can find the content;
+- each post's reading time, counted from the words in the text, excluding code blocks;
+- the sidebar table of contents, built from the text's subheadings.
+
+Syntax highlighting in code blocks also happens at build time, with Shiki. The browser gets finished HTML and no JavaScript to color code. Some theme colors lacked enough contrast on the dark background, so the build swaps them for nearby shades that pass the AA accessibility criterion.
+
+## Drafts exist, but don't leak
+
+A post with `draft: true` shows up when I run the site on my machine and disappears in production. That lets me see the text in the real layout before publishing, with no separate branch and no risk of it going live by mistake.
+
+## When I needed a panel
+
+Writing MDX in a code editor is great for me. It isn't great for reviewing a text on a phone or for someone who doesn't open a repository. I needed a panel, but I didn't want to give up the main decision: content is still a file in Git.
+
+The pick was Keystatic. It reads and writes the same MDX files in the same folders. On my machine, it saves straight to disk. In production, it saves by committing to the GitHub repository. The panel is just another way to edit the same files, and every saved text goes through the same build and the same validation.
+
+Two things needed care:
+
+- **The date.** The panel writes the date without quotes, and YAML reads that as a date object, not text. The schema now accepts both forms and converts to `YYYY-MM-DD`. A test covers it.
+- **The closed door.** Without the GitHub credentials configured, the panel and its API return 404 in production, and `robots.txt` asks search engines not to index `/keystatic`.
 
 ## Why this holds up
 
-- **YAGNI** — no newsletter, no comments, no search. Just posts. The architecture leaves room for those, but doesn't pay for them today.
-- **Testable** — the frontmatter schema, the language fallback, the slug map: all covered by tests that run in milliseconds.
-- **Honest** — the blog is itself an example of the principles it talks about.
+- **Only what's needed.** No newsletter, no comments, no search. The architecture leaves room, but doesn't pay for it today.
+- **Errors show up early.** A bad header, an invalid date and a duplicated slug stop the build, not the live page.
+- **Testable.** Schema, language fallback, reading time and table of contents are covered by tests that run in milliseconds.
+- **Consistent.** The blog is an example of the principles it talks about.
 
-> The best portfolio piece is the portfolio.
-
-More soon — on architecture, on the things I'm learning, and on the opinions I can't keep to myself.
+> The best portfolio piece is the portfolio itself.
