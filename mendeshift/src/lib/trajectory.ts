@@ -68,7 +68,7 @@ const pt: TrajectoryData = {
     eyebrow: "Fundador / Trajetória",
     heading: "Do problema à solução em produção.",
     title: "José Luiz Mendes",
-    portraitAlt: "José Luiz Mendes de suéter preto, braços cruzados sobre a mesa, olhando para o lado",
+    portraitAlt: "José Luiz Mendes de casaco preto, parado numa faixa de pedestres molhada enquanto as pessoas passam",
     facts: [
       { label: "Hoje", value: "MendeShift" },
       { label: "Base", value: "Vitória, ES" },
@@ -227,7 +227,7 @@ const en: TrajectoryData = {
     eyebrow: "Founder / Background",
     heading: "From the problem to the fix in production.",
     title: "José Luiz Mendes",
-    portraitAlt: "José Luiz Mendes in a black sweater, arms crossed on the table, looking aside",
+    portraitAlt: "José Luiz Mendes in a black coat, standing still on a wet crosswalk as people walk past",
     facts: [
       { label: "Now", value: "MendeShift" },
       { label: "Based in", value: "Vitória, Brazil" },
