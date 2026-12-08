@@ -301,3 +301,14 @@ describe("leitura e sumário", () => {
     expect(headingId("Next.js & MDX!")).toBe("next-js-mdx");
   });
 });
+
+describe("data gravada pelo painel", () => {
+  it("aceita data sem aspas (YAML a lê como Date)", () => {
+    const post = parsePostFile({
+      folderId: "x",
+      locale: "pt",
+      raw: "---\nslug: x\ntitle: X\ndescription: d\ndate: 2026-12-08\n---\ncorpo",
+    });
+    expect(post.frontmatter.date).toBe("2026-12-08");
+  });
+});
