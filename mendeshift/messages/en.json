@@ -414,6 +414,7 @@
       ],
       "message_label": "Tell me about the project",
       "message_placeholder": "What do you want to build? What's the goal? Any websites you like as references?",
+      "more_label": "More details (optional): WhatsApp, company, budget and timeline",
       "submit": "Send briefing",
       "sending": "Sending...",
       "success_title": "Briefing received!",
@@ -433,6 +434,7 @@
     },
     "direct_label": "Direct contact",
     "direct_text": "Prefer to skip the form? Talk to the studio now:",
+    "next_label": "What happens next",
     "cta_fill": "Fill out the brief"
   },
   "contact": {
