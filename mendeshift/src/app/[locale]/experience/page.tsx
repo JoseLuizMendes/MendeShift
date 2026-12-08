@@ -126,7 +126,7 @@ export default async function ExperiencePage({ params }: Props) {
             Técnica medida: Life_Mode, MendeShift/11-Ref-Production-Portugal.md */}
         <div className="tj-hero">
           <section className="tj-hero-photo relative h-[100lvh] min-h-[32rem] overflow-hidden">
-            <HeroArt name="founder-street" alt={d.hero.portraitAlt} className="tj-hero-img" />
+            <HeroArt name="founder-city" alt={d.hero.portraitAlt} className="tj-hero-img" />
             {/* Título único na frente da foto; o recorte da pessoa (mesma foto, só a silhueta) fica por cima
                 dele, então as letras que cruzam o corpo passam por trás: profundidade sem 3D. */}
             <Container className="tj-hero-lead relative z-10 flex h-full items-start pt-[17svh] lg:items-center lg:pt-[12vh]">
@@ -137,7 +137,7 @@ export default async function ExperiencePage({ params }: Props) {
                 <BehindWord text={d.hero.heading} word={d.hero.headingBehind} />
               </p>
             </Container>
-            <HeroArt name="founder-street" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
+            <HeroArt name="founder-city" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
             <Container className="absolute inset-x-0 bottom-0 z-30 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
               <span>{d.hero.scroll}</span>
               <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
