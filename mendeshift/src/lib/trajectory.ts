@@ -58,7 +58,8 @@ export type TrajectoryData = {
     self: string;
   };
   stack: { eyebrow: string; title: string; groups: { label: string; items: string[] }[] };
-  next: { eyebrow: string; title: string; text: string; portraitAlt: string };
+  /** Seção final: três cartões que se revezam na grade (esquerda, direita, esquerda). */
+  next: { eyebrow: string; items: { tag: string; title: string; text: string }[]; portraitAlt: string };
   actions: { projects: string; contact: string };
 };
 
@@ -210,9 +211,12 @@ const pt: TrajectoryData = {
     ],
   },
   next: {
-    eyebrow: "06 / Para onde vou",
-    title: "Sites que prendem a atenção. Sistemas inteiros.",
-    text: "Meu foco é web design de alto padrão: sites bonitos, rápidos e com uma experiência que o visitante lembra. E sistemas da tela ao banco. Uso Claude e GPT para tirar o melhor dessas ferramentas a favor de quem me contrata.",
+    eyebrow: "06 / Daqui pra frente",
+    items: [
+      { tag: "Foco", title: "Sites que prendem a atenção.", text: "Web design de alto padrão: bonito, rápido e com uma experiência que o visitante lembra." },
+      { tag: "Sistemas", title: "Da tela ao banco de dados.", text: "Sistemas web inteiros, desenhados e construídos por mim, do layout ao banco." },
+      { tag: "Ferramentas", title: "IA a favor de quem me contrata.", text: "Uso Claude e GPT para tirar o melhor dessas ferramentas, do esboço ao lançamento." },
+    ],
     portraitAlt: "Retrato em preto e branco de José Luiz Mendes, de perfil",
   },
   actions: { projects: "Ver projetos", contact: "Iniciar projeto" },
@@ -366,9 +370,12 @@ const en: TrajectoryData = {
     ],
   },
   next: {
-    eyebrow: "06 / Where I'm headed",
-    title: "Sites that hold attention. Whole systems.",
-    text: "My focus is high-end web design: beautiful, fast websites with an experience visitors remember. And systems from screen to database. I use Claude and GPT to get the best out of these tools for the people who hire me.",
+    eyebrow: "06 / From here on",
+    items: [
+      { tag: "Focus", title: "Sites that hold attention.", text: "High-end web design: beautiful, fast and with an experience visitors remember." },
+      { tag: "Systems", title: "From screen to database.", text: "Whole web systems, designed and built by me, from layout to database." },
+      { tag: "Tools", title: "AI working for my clients.", text: "I use Claude and GPT to get the best out of these tools, from first sketch to launch." },
+    ],
     portraitAlt: "Black-and-white profile portrait of José Luiz Mendes",
   },
   actions: { projects: "See projects", contact: "Start a project" },

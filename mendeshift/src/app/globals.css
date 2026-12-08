@@ -574,11 +574,11 @@ body:has(.tj-hero) .portfolio-header {
 }
 
 
-/* ---- Trajetória · 06 Para onde vou: grade viva (molde Longbow) ----
+/* ---- Trajetória · 06 Daqui pra frente: grade viva (molde Longbow) ----
    As posições das linhas são frações da cena (--x1..--x3, --y1..--y2). Linhas, cruzes, recortes dos
    painéis e o texto andam por transform e clip-path: nada muda de tamanho no layout (CLS zero).
    --w e --h são a largura e a altura visível da cena, gravadas pelo JS; sem JS valem 100vw e 100lvh. */
-.tj-next { --x1: .25; --x2: .5; --x3: .75; --y1: .34; --y2: .7; --w: 100vw; --h: 100lvh; position: relative; }
+.tj-next { --x1: .25; --x2: .5; --x3: .75; --y1: .24; --y2: .7; --w: 100vw; --h: 100lvh; position: relative; }
 .tj-next-stage { height: 100lvh; min-height: 36rem; }
 .tj-js .tj-next-stage { position: sticky; top: 0; }
 .tj-grid { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
@@ -590,21 +590,29 @@ body:has(.tj-hero) .portfolio-header {
 .tj-gx::before, .tj-gx::after { content: ""; position: absolute; background: rgb(255 255 255 / .7); }
 .tj-gx::before { left: 5px; top: 0; width: 1px; height: 11px; }
 .tj-gx::after { top: 5px; left: 0; height: 1px; width: 11px; }
-/* Painel: célula entre as linhas l, r, t, b; --o abre de baixo para cima (0 fechado, 1 aberto). */
-.tj-cell { --o: 1; position: absolute; inset: 0; z-index: 20;
-  background: rgb(11 12 15 / .84);
+/* Rótulo e fatos na margem da grade, fora dos cartões. */
+.tj-meta { position: absolute; inset: auto 0 0 0; z-index: 30; display: flex; justify-content: space-between;
+  gap: 1rem; padding: 1.5rem; pointer-events: none; }
+/* Sem JS ou com movimento reduzido: os três cartões em lista, na base da cena. */
+.tj-cards { position: absolute; inset: auto 0 4rem 0; z-index: 20; display: grid; gap: 1px;
+  list-style: none; margin: 0; padding: 0; }
+.tj-cell { background: rgb(11 12 15 / .84); }
+.tj-cell-in { padding: 1.5rem; }
+@media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
+/* Com JS: cada cartão é a célula entre as linhas l, r e a linha de cima t; a altura (--hh) é a do
+   próprio texto, medida pelo JS. --o abre de baixo para cima, --q fecha de baixo para cima. */
+.tj-js .tj-cards { inset: 0; display: block; }
+.tj-js .tj-cell { --o: 0; --q: 0; --hh: .4; --b: min(1, calc(var(--t) + var(--hh)));
+  position: absolute; inset: 0;
   clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
-    calc((1 - var(--b)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
-.tj-cell-in { position: absolute; left: 0; top: 0; width: var(--cw); padding: 1.5rem;
+    calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
+.tj-js .tj-cell-in { position: absolute; left: 0; top: 0; width: var(--cw);
   transform: translate3d(calc(var(--l) * var(--w)), calc(var(--t) * var(--h)), 0); }
-.tj-cell-a { --l: 0; --r: var(--x1); --t: 0; --b: var(--y1); --cw: 20vw; }
-.tj-cell-a .tj-cell-in { padding-top: 6rem; }
-.tj-cell-b { --l: 0; --r: var(--x2); --t: var(--y2); --b: 1; --cw: 44vw; }
-.tj-cell-c { --l: var(--x3); --r: 1; --t: var(--y1); --b: var(--y2); --cw: 25vw; }
+.tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); --cw: 28vw; }
+.tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); --cw: 28vw; }
 @media (max-width: 1023px) {
-  .tj-next { --y1: .58; --y2: .76; }
-  .tj-cell-a { --r: var(--x3); --b: .2; --cw: 66vw; }
-  .tj-cell-a .tj-cell-in { padding-top: 4.75rem; }
-  .tj-cell-b { --r: 1; --t: var(--y1); --b: var(--y2); --cw: 100vw; }
-  .tj-cell-c { --l: 0; --t: var(--y2); --b: 1; --cw: 100vw; }
+  .tj-next { --y1: .66; --y2: .9; }
+  .tj-meta { inset: 0 0 auto 0; flex-direction: column; padding-top: 4.75rem; }
+  .tj-cell-l { --r: var(--x3); --cw: 70vw; }
+  .tj-cell-r { --l: var(--x1); --cw: 70vw; }
 }

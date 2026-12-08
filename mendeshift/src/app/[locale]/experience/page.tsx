@@ -361,10 +361,11 @@ export default async function ExperiencePage({ params }: Props) {
           </Container>
         </section>
 
-        {/* 06 Para onde vou — grade viva no molde do Longbow (#32, medido em db-longbow.webflow.io em
-            2026-12-08): linhas de 4 colunas com cruzes nos encontros, que esticam e encolhem com a rolagem;
-            painéis que nascem de baixo dentro das células, texto mono que se decifra e título que sobe.
-            A foto fica na camada de fundo; os painéis cobrem de leve, longe do rosto. Sem JS: tudo aberto. */}
+        {/* 06 Daqui pra frente — grade viva no molde do Longbow (#32, medido em db-longbow.webflow.io em
+            2026-12-08): linhas com cruzes nos encontros, que respiram sozinhas e mudam de posição a cada
+            estado; três cartões se revezam (esquerda, direita, esquerda), cada um nasce de baixo, tem a
+            altura do próprio texto e fecha para cima antes do próximo. Foto no fundo, cartões longe do
+            rosto. Sem JS: os três cartões em lista. */}
         <div className="tj-next">
           <section className="tj-next-stage relative overflow-hidden" aria-labelledby="tj-next-title">
             <Image
@@ -387,30 +388,33 @@ export default async function ExperiencePage({ params }: Props) {
                 )),
               )}
             </div>
-            <div className="tj-cell tj-cell-a" data-tj-cell>
-              <div className="tj-cell-in">
-                <p className="font-mono text-xs uppercase tracking-[0.3em] text-accent" data-tj-scramble>
-                  {d.next.eyebrow}
-                </p>
-                <p className="mt-4 font-mono text-[11px] uppercase leading-relaxed tracking-[0.2em] text-muted-foreground" data-tj-scramble>
-                  {d.hero.facts.map((f) => f.value).join(" · ")}
-                </p>
-              </div>
+            <div className="tj-meta">
+              <h2 id="tj-next-title" className="font-mono text-xs uppercase tracking-[0.3em] text-accent" data-tj-scramble>
+                {d.next.eyebrow}
+              </h2>
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground" data-tj-scramble>
+                {d.hero.facts.map((f) => f.value).join(" · ")}
+              </p>
             </div>
-            <div className="tj-cell tj-cell-b" data-tj-cell>
-              <div className="tj-cell-in">
-                <h2 id="tj-next-title" className="font-display text-5xl leading-[0.9] tracking-tight md:text-6xl xl:text-7xl" data-tj-up>
-                  {d.next.title}
-                </h2>
-              </div>
-            </div>
-            <div className="tj-cell tj-cell-c" data-tj-cell>
-              <div className="tj-cell-in">
-                <p className="text-sm leading-relaxed text-muted-foreground lg:text-base" data-tj-up>
-                  {d.next.text}
-                </p>
-              </div>
-            </div>
+            <ol className="tj-cards">
+              {d.next.items.map((it, i) => (
+                <li key={it.tag} className={`tj-cell tj-cell-${i % 2 ? "r" : "l"}`} data-tj-cell>
+                  <div className="tj-cell-in">
+                    <p className="font-mono text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
+                      <span className="text-accent">{String(i + 1).padStart(2, "0")}</span>
+                      <span aria-hidden="true"> · </span>
+                      <span data-tj-tag>{it.tag}</span>
+                    </p>
+                    <h3 className="mt-5 font-display text-[clamp(2.25rem,4vw,4.5rem)] leading-[0.92] tracking-tight" data-tj-up>
+                      {it.title}
+                    </h3>
+                    <p className="mt-5 max-w-[34ch] text-sm leading-relaxed text-muted-foreground lg:text-base" data-tj-up>
+                      {it.text}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </section>
         </div>
 

@@ -278,70 +278,118 @@ export function TrajectoryMotion() {
       };
     });
 
-    // ---- 06 Para onde vou: grade viva (molde Longbow). A cena fica presa por sticky; a rolagem move
-    // as linhas (esticam e encolhem), abre os painéis de baixo para cima e revela os textos.
+    // ---- 06 Daqui pra frente: grade viva (molde Longbow). A cena fica presa por sticky. Três estados em
+    // sequência: cartão à esquerda, à direita, à esquerda. A cada estado as linhas mudam de lugar; entre
+    // eles o cartão fecha para cima. As linhas também respiram sozinhas enquanto a cena está na tela.
     const next = root.querySelector<HTMLElement>(".tj-next");
     const nextStage = next?.querySelector<HTMLElement>(".tj-next-stage");
-    mm.add(ALL, () => {
+    mm.add({ desk: "(min-width: 1024px)", mob: "(max-width: 1023px)" }, (ctx) => {
       if (!next || !nextStage) return;
+      const desk = Boolean(ctx.conditions?.desk);
       const cells = gsap.utils.toArray<HTMLElement>("[data-tj-cell]", next);
-      const scrambles = gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next);
-      const ups = gsap.utils.toArray<HTMLElement>("[data-tj-up]", next);
-      const span = () => window.innerHeight * 1.6;
+      const scr = [
+        ...gsap.utils.toArray<HTMLElement>("[data-tj-scramble]", next),
+        ...gsap.utils.toArray<HTMLElement>("[data-tj-tag]", next),
+      ];
+      const span = () => window.innerHeight * 3.2;
       const size = () => {
         next.style.setProperty("--w", `${nextStage.clientWidth}px`);
         next.style.setProperty("--h", `${window.innerHeight}px`);
+        cells.forEach((c) => {
+          const inn = c.querySelector<HTMLElement>(".tj-cell-in");
+          if (inn) c.style.setProperty("--hh", (inn.offsetHeight / window.innerHeight).toFixed(4));
+        });
         gsap.set(next, { height: nextStage.offsetHeight + span() });
       };
+
+      // Posições das linhas [x1, x2, x3, y1, y2] por estado: 0 é a entrada; 1–3 são os cartões.
+      // Cartão da esquerda vai de 0 a x1 (desktop) ou x3 (celular); o da direita, de x3 (ou x1) a 1.
+      const K = desk
+        ? [[0.25, 0.5, 0.75, 0.24, 0.7], [0.32, 0.5, 0.78, 0.16, 0.6], [0.22, 0.46, 0.68, 0.16, 0.66], [0.31, 0.56, 0.76, 0.16, 0.58]]
+        : [[0.25, 0.5, 0.75, 0.66, 0.9], [0.2, 0.5, 0.75, 0.6, 0.94], [0.27, 0.55, 0.8, 0.6, 0.94], [0.22, 0.45, 0.75, 0.6, 0.94]];
+      const keys = ["x1", "x2", "x3", "y1", "y2"] as const;
+      const st: Record<(typeof keys)[number], number> = { x1: K[0][0], x2: K[0][1], x3: K[0][2], y1: K[0][3], y2: K[0][4] };
+      const cs = cells.map(() => ({ o: 0, q: 0 }));
+      // Respiro: cada linha oscila devagar, em fase própria. Amplitude menor que a folga dos cartões.
+      const amp = { x1: 0.012, x2: 0.018, x3: 0.012, y1: 0.006, y2: 0.014 };
+      const phase = { x1: 0, x2: 1.7, x3: 3.1, y1: 4.2, y2: 5.3 };
+      let t0 = 0;
+      const apply = () => {
+        const t = gsap.ticker.time - t0;
+        keys.forEach((k, i) =>
+          next.style.setProperty(`--${k}`, (st[k] + amp[k] * Math.sin(t * (0.45 + i * 0.07) + phase[k])).toFixed(4)),
+        );
+        cs.forEach((c, i) => {
+          cells[i]?.style.setProperty("--o", c.o.toFixed(4));
+          cells[i]?.style.setProperty("--q", c.q.toFixed(4));
+        });
+      };
       size();
+      apply();
       ScrollTrigger.addEventListener("refreshInit", size);
 
-      const cs = getComputedStyle(next);
-      const y1 = parseFloat(cs.getPropertyValue("--y1"));
-      const y2 = parseFloat(cs.getPropertyValue("--y2"));
-      const st = { x1: 0.25, x2: 0.5, x3: 0.75, y1, y2, oa: 0, ob: 0, oc: 0 };
-      const apply = () => {
-        (["x1", "x2", "x3", "y1", "y2"] as const).forEach((k) => next.style.setProperty(`--${k}`, String(st[k])));
-        [st.oa, st.ob, st.oc].forEach((o, i) => cells[i]?.style.setProperty("--o", String(o)));
-      };
-      apply();
-
-      const texts = scrambles.map((el) => el.textContent ?? "");
-      scrambles.forEach((el) => (el.textContent = "\u00a0"));
-      const splits = ups.map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "auto" }));
-      const upLines = splits.map((sp) => sp.lines);
-      upLines.forEach((ls) => gsap.set(ls, { yPercent: 110 }));
-
-      const scrambleIn = (i: number) =>
-        gsap.to(scrambles[i] ?? {}, {
-          scrambleText: { text: texts[i] ?? "", chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.6 },
-          duration: 0.6,
+      const texts = scr.map((el) => el.textContent ?? "");
+      scr.forEach((el) => (el.textContent = "\u00a0"));
+      const scrambleIn = (el: HTMLElement | undefined, text: string) =>
+        gsap.to(el ?? {}, {
+          scrambleText: { text, chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·", speed: 0.6 },
+          duration: 0.5,
           ease: "none",
         });
+      const nMeta = scr.length - cells.length;
+      const cardSplits = cells.map((c) =>
+        gsap.utils.toArray<HTMLElement>("[data-tj-up]", c).map((el) => SplitText.create(el, { type: "lines", mask: "lines", aria: "auto" })),
+      );
+      const cardLines = cardSplits.map((sps) => sps.flatMap((sp) => sp.lines));
+      cardLines.forEach((ls) => gsap.set(ls, { yPercent: 110 }));
 
-      const tlx = gsap
-        .timeline({
-          defaults: { ease: "power2.inOut" },
-          onUpdate: apply,
-          scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: 0.6, invalidateOnRefresh: true },
-        })
-        .to(st, { x1: 0.2, x2: 0.46, x3: 0.72, y1: y1 - 0.04, y2: y2 - 0.04, oa: 1, duration: 1 })
-        .add(scrambleIn(0), 0.35)
-        .add(scrambleIn(1), 0.55)
-        .to(st, { ob: 1, duration: 0.8 })
-        .to(upLines[0] ?? [], { yPercent: 0, stagger: 0.08, duration: 0.7, ease: "power3.out" }, "<0.25")
-        .to(st, { x1: 0.28, x2: 0.55, x3: 0.7, y1, y2, oc: 1, duration: 1 })
-        .to(upLines[1] ?? [], { yPercent: 0, stagger: 0.05, duration: 0.6, ease: "power3.out" }, "<0.35")
-        .to({}, { duration: 0.4 });
+      const tlx = gsap.timeline({
+        defaults: { ease: "power2.inOut" },
+        onUpdate: apply,
+        scrollTrigger: { trigger: next, start: "top top", end: "bottom bottom", scrub: 0.6, invalidateOnRefresh: true },
+      });
+      for (let m = 0; m < nMeta; m++) tlx.add(scrambleIn(scr[m], texts[m] ?? ""), 0.1 + m * 0.2);
+      cells.forEach((_, i) => {
+        const k = K[i + 1] ?? K[0];
+        const at = i === 0 ? 0.2 : tlx.duration();
+        tlx
+          .to(st, { x1: k[0], x2: k[1], x3: k[2], y1: k[3], y2: k[4], duration: 0.9 }, at)
+          .to(cs[i], { o: 1, duration: 0.8, ease: "power3.inOut" }, at + 0.1)
+          .add(scrambleIn(scr[nMeta + i], texts[nMeta + i] ?? ""), at + 0.45)
+          .to(cardLines[i], { yPercent: 0, stagger: 0.06, duration: 0.6, ease: "power3.out" }, at + 0.5)
+          .to({}, { duration: 0.8 });
+        if (i < cells.length - 1) {
+          const c = tlx.duration();
+          tlx
+            .to(cardLines[i], { yPercent: -110, stagger: 0.03, duration: 0.4, ease: "power2.in" }, c)
+            .to(cs[i], { q: 1, duration: 0.6, ease: "power3.inOut" }, c + 0.15);
+        }
+      });
+
+      // O respiro só roda com a cena na tela.
+      const live = () => apply();
+      const watch = ScrollTrigger.create({
+        trigger: next,
+        start: "top bottom",
+        end: "bottom top",
+        onToggle: (self) => {
+          if (self.isActive) {
+            if (!t0) t0 = gsap.ticker.time;
+            gsap.ticker.add(live);
+          } else gsap.ticker.remove(live);
+        },
+      });
 
       return () => {
+        gsap.ticker.remove(live);
+        watch.kill();
         tlx.scrollTrigger?.kill();
         tlx.kill();
         ScrollTrigger.removeEventListener("refreshInit", size);
-        splits.forEach((sp) => sp.revert());
-        scrambles.forEach((el, i) => (el.textContent = texts[i] ?? ""));
-        ["--w", "--h", "--x1", "--x2", "--x3", "--y1", "--y2"].forEach((p) => next.style.removeProperty(p));
-        cells.forEach((c) => c.style.removeProperty("--o"));
+        cardSplits.flat().forEach((sp) => sp.revert());
+        scr.forEach((el, i) => (el.textContent = texts[i] ?? ""));
+        ["--w", "--h", ...keys.map((k) => `--${k}`)].forEach((p) => next.style.removeProperty(p));
+        cells.forEach((c) => ["--o", "--q", "--hh"].forEach((p) => c.style.removeProperty(p)));
         gsap.set(next, { clearProps: "height" });
       };
     });
