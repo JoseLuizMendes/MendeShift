@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
-import Image, { getImageProps } from "next/image";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { getServerTranslations } from "@/i18n/server";
@@ -126,7 +126,7 @@ export default async function ExperiencePage({ params }: Props) {
             Técnica medida: Life_Mode, MendeShift/11-Ref-Production-Portugal.md */}
         <div className="tj-hero">
           <section className="tj-hero-photo relative h-[100lvh] min-h-[32rem] overflow-hidden">
-            <HeroArt name="founder-passing" alt={d.hero.portraitAlt} className="tj-hero-img" />
+            <HeroArt name="founder-street" alt={d.hero.portraitAlt} className="tj-hero-img" />
             {/* Título único na frente da foto; o recorte da pessoa (mesma foto, só a silhueta) fica por cima
                 dele, então as letras que cruzam o corpo passam por trás: profundidade sem 3D. */}
             <Container className="tj-hero-lead relative z-10 flex h-full items-start pt-[17svh] lg:items-center lg:pt-[12vh]">
@@ -137,7 +137,7 @@ export default async function ExperiencePage({ params }: Props) {
                 <BehindWord text={d.hero.heading} word={d.hero.headingBehind} />
               </p>
             </Container>
-            <HeroArt name="founder-passing" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
+            <HeroArt name="founder-street" cut alt="" className="tj-hero-img tj-hero-cut pointer-events-none z-20" />
             <Container className="absolute inset-x-0 bottom-0 z-30 hidden justify-between pb-6 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground lg:flex">
               <span>{d.hero.scroll}</span>
               <span>{d.hero.facts.map((f) => f.value).join(" · ")}</span>
@@ -409,26 +409,25 @@ export default async function ExperiencePage({ params }: Props) {
   );
 }
 
-/* Foto da abertura com direção de arte (doc do next/image, getImageProps + <picture>): tela deitada usa a
-   foto horizontal; tela em pé, a vertical. O recorte (só a silhueta, gerada por rembg) usa as mesmas
-   medidas e o mesmo enquadramento da foto, então encaixa por cima dela pixel a pixel. */
+/* Foto da abertura com direção de arte (<picture>): tela deitada usa a foto horizontal; tela em pé, a
+   vertical. Os arquivos são os AVIF finais do Zeca (6688 px, já comprimidos), servidos como estão, sem
+   passar pelo otimizador do Next. O recorte (só a silhueta, rembg) tem as mesmas medidas e o mesmo
+   enquadramento da foto, então encaixa por cima dela pixel a pixel. */
 function HeroArt({ name, cut = false, alt, className }: { name: string; cut?: boolean; alt: string; className: string }) {
   const suffix = cut ? "-cut" : "";
-  const common = { alt, fill: true, quality: 82 };
-  const {
-    props: { srcSet: wide, sizes: wideSizes },
-  } = getImageProps({ ...common, src: `/portfolio/${name}${suffix}.webp`, sizes: "(max-aspect-ratio: 3840/2161) 178lvh, 100vw" });
-  const { props } = getImageProps({
-    ...common,
-    src: `/portfolio/${name}-mobile${suffix}.webp`,
-    sizes: "(max-aspect-ratio: 2161/3840) 57lvh, 100vw",
-    fetchPriority: "high",
-    loading: "eager",
-  });
   return (
     <picture>
-      <source media="(min-aspect-ratio: 1/1)" srcSet={wide} sizes={wideSizes} />
-      <img {...props} alt={alt} aria-hidden={cut || undefined} className={`${className} object-cover object-[60%_center]`} />
+      <source media="(min-aspect-ratio: 1/1)" srcSet={`/portfolio/${name}${suffix}.avif`} type="image/avif" />
+      <img
+        src={`/portfolio/${name}-mobile${suffix}.avif`}
+        alt={alt}
+        aria-hidden={cut || undefined}
+        width={cut ? undefined : 3764}
+        height={cut ? undefined : 6688}
+        fetchPriority="high"
+        decoding="async"
+        className={`${className} absolute inset-0 h-full w-full object-cover object-[60%_center]`}
+      />
     </picture>
   );
 }
