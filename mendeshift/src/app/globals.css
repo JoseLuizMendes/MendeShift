@@ -758,14 +758,19 @@ body:has(.blog-hero) .portfolio-header {
 .blog-toc a:hover, .blog-toc a[aria-current] { color: var(--foreground); }
 .blog-article { padding: 2rem var(--portfolio-mobile-gutter) 4rem; }
 .blog-article-title { font: 400 2.75rem/.95 var(--font-display), sans-serif; text-transform: uppercase; }
-.blog-article-lead { margin-top: 1.25rem; max-width: 38.75rem; font: 400 .9375rem/1.7 var(--font-mono), monospace; color: color-mix(in oklab, var(--foreground) 66%, transparent); }
-.blog-article-body { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); max-width: 40rem; }
+.blog-article-lead { margin-top: 1.25rem; max-width: 60ch; font: 400 clamp(.9375rem, calc(.55vw + 11.5px), 1.375rem)/1.6 var(--font-mono), monospace; color: color-mix(in oklab, var(--foreground) 66%, transparent); }
+.blog-article-body { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); --blog-fs: clamp(15px, calc(.55vw + 11.5px), 22px); }
+/* Texto ocupa a coluna inteira: a fonte cresce com a tela e a linha para em 82 caracteres (faixa de leitura 45–90). */
+.blog-article-body [data-article-body] :is(p, ul, ol, blockquote) { font-size: var(--blog-fs); max-width: 82ch; }
+.blog-article-body [data-article-body] > p:first-child { font-size: calc(var(--blog-fs) * 1.25); line-height: 1.6; color: var(--foreground); max-width: 60ch; }
+.blog-article-body [data-article-body] > h2 { margin-top: 4.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: clamp(2rem, 2.6vw, 3rem); line-height: 1; }
+.blog-article-body [data-article-body] > blockquote { padding-left: 1.5rem; font-size: calc(var(--blog-fs) * 1.2); }
 .blog-article-body [data-article-body] > * { transition: color .6s; }
 .blog-article-body [data-article-body] > .is-ahead { color: var(--muted-foreground); }
 .blog-article-body [data-article-body] > .is-ahead * { color: inherit; }
 @media (min-width: 768px) {
   .blog-article { padding: 3rem 4.5rem 6rem; }
-  .blog-article-title { font-size: 4.25rem; }
+  .blog-article-title { font-size: clamp(4.25rem, 5vw, 6rem); max-width: 18ch; }
 }
 @media (min-width: 1024px) {
   .blog-grid:has(.blog-article) { min-height: 100svh; }
