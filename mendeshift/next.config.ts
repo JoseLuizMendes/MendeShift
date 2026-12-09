@@ -30,6 +30,21 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+// O painel /keystatic fala direto com o GitHub pelo navegador (GraphQL, REST e
+// arquivos brutos) e carrega a fonte Inter do Google. Só essa rota recebe essas origens.
+const keystaticCsp = [
+  "default-src 'self'",
+  scriptSrc,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://vitals.vercel-insights.com https://va.vercel-scripts.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://github.com",
+  "object-src 'none'",
+].join("; ");
+
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" },
@@ -77,8 +92,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        // Tudo menos o painel, que tem a própria política logo abaixo.
+        source: "/((?!keystatic(?:/|$)).*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/keystatic/:path*",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy" ? { ...h, value: keystaticCsp } : h,
+        ),
       },
     ];
   },
