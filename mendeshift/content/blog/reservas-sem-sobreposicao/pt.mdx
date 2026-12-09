@@ -6,14 +6,92 @@ date: "2026-11-11"
 tags: ["arquitetura","agendamento"]
 ---
 
-Na [Mari Beauty](/pt/projetos/belessence), duas pessoas podem abrir a agenda e escolher o mesmo horário. A tela de horários serve como uma consulta. Quando a confirmação chega, o servidor confere a agenda de novo.
+Na [Mari Beauty](/pt/projetos/belessence), a cliente escolhe o serviço, vê os horários livres e confirma. Parece simples. O problema aparece quando duas pessoas abrem a agenda ao mesmo tempo e escolhem o mesmo horário.
 
-## O intervalo que realmente ocupa a agenda
+A tela de horários é uma foto da agenda tirada quando a página carregou. Entre essa foto e o clique em confirmar, outra cliente pode ter reservado. Se o servidor confiar no que a tela mostrou, o salão recebe duas pessoas para a mesma cadeira.
 
-Um serviço tem um início e um período durante o qual a agenda fica bloqueada. Dois atendimentos entram em conflito se o início de um ocorre antes do fim do outro e o fim vem depois do início do outro. Isso cobre o caso em que os horários de início são diferentes e ainda assim os atendimentos se cruzam.
+Este texto mostra como a reserva foi construída para que isso não aconteça, e por que a regra mora no servidor, não na tela.
 
-## Conferência e gravação na mesma transação
+## Uma regra, dois lugares que a usam
 
-A confirmação abre uma transação e obtém um lock do PostgreSQL para o recurso da agenda daquela unidade. Dentro da transação, consulta os intervalos ocupados. Quando encontra um conflito, encerra a tentativa. Quando o horário continua livre, grava a reserva antes de liberar o lock.
+A agenda tem dois momentos. Primeiro, a tela pede os horários livres do dia. Depois, a reserva pede para gravar um deles. O erro mais comum é escrever a regra duas vezes: uma para montar a grade, outra para validar a reserva. Com o tempo, as duas divergem, e a tela passa a oferecer um horário que a reserva recusa, ou o contrário.
 
-A segunda solicitação espera a primeira terminar. Ao consultar a agenda, já enxerga a reserva recém-gravada e pode devolver um conflito para a interface. A decisão que importa fica no servidor, perto da operação que altera a agenda.
+Aqui as duas rotas chamam as mesmas funções. A rota de disponibilidade usa `buildSlots`, a de reserva usa `checkBooking`, e as duas vivem no mesmo arquivo. Um teste garante que tudo o que a grade oferece a reserva aceita.
+
+O painel da dona do salão também usa a mesma função de reserva que o site. Cada um só traduz o resultado do seu jeito: o site vira status HTTP, o painel vira mensagem na tela.
+
+## O que faz um horário ser válido
+
+Antes de olhar o banco, a reserva confere se o horário faz sentido. A conferência segue estas regras, todas configuráveis no painel:
+
+- **Antecedência mínima.** O padrão é 60 minutos. Ninguém agenda para daqui a 5 minutos.
+- **Janela de abertura.** O padrão é 90 dias. A agenda não aceita pedido para o ano que vem.
+- **Grade.** O início precisa ser a abertura mais um múltiplo do intervalo, que por padrão é 30 minutos. O servidor recusa 10:07, mesmo que alguém mande isso direto para a API. Horário quebrado fragmenta a agenda e deixa buracos que ninguém consegue usar.
+- **Expediente.** O atendimento precisa começar depois da abertura, terminar até o fechamento e não cair num intervalo do dia.
+
+O expediente de um dia vem do horário semanal, mas uma exceção de calendário vence. Um feriado fecha o dia; um sábado especial abre um dia que normalmente é fechado.
+
+## O fuso do salão, não o do servidor
+
+O servidor roda em UTC na Vercel. O salão fica em São Paulo, três horas atrás. Se o código usar `getHours()`, um atendimento às 23:30 de terça vira 02:30 de quarta e cai no expediente errado.
+
+Toda data "de parede" vira instante por uma função que fixa o fuso `America/Sao_Paulo`. Existe um teste só para isso: 23:30 em Brasília ainda é o mesmo dia, mesmo sendo 02:30 do dia seguinte em UTC.
+
+## Quando dois atendimentos se cruzam
+
+Um serviço tem início, duração e, se o salão configurar, um tempo de preparo depois. O fim do bloqueio é o fim do serviço mais esse preparo.
+
+Dois atendimentos entram em conflito se cada um começa antes de o outro terminar. Em código, a consulta procura qualquer reserva ativa em que:
+
+- o início seja antes do fim do novo bloqueio;
+- o fim do bloqueio seja depois do início do novo atendimento.
+
+Isso cobre o caso que a comparação ingênua de "mesmo horário de início" deixa passar: um serviço das 10:00 às 11:00 conflita com outro marcado às 10:30, mesmo começando em horários diferentes.
+
+Só contam as reservas que ocupam a agenda: solicitada, confirmada e concluída. Cancelada e "não compareceu" liberam o horário.
+
+Para a consulta não varrer o histórico inteiro do salão, ela também limita o início a no máximo 12 horas antes do novo atendimento. Nenhum serviço passa de 600 minutos, então quem começou antes disso com certeza já terminou. Esse limite deixa o índice por unidade e horário fazer o trabalho.
+
+## Conferir e gravar sem ninguém no meio
+
+Mesmo com a conferência certa, sobra o problema principal. Duas requisições chegam juntas. As duas consultam a agenda, as duas veem o horário livre, as duas gravam.
+
+A solução foi serializar as reservas de cada unidade com um lock do PostgreSQL dentro da transação:
+
+```ts
+const resourceKey = `${input.locationId}:default`;
+await transaction.$executeRaw`
+  SELECT pg_advisory_xact_lock(hashtextextended(${resourceKey}, 0))
+`;
+```
+
+O lock é um "advisory lock": ele não trava tabela nem linha. Trava um número, derivado do id da unidade. Quem pede o mesmo número espera na fila. E por ser de transação, ele se solta sozinho no commit ou no rollback, sem risco de ficar preso.
+
+Dentro da transação, com o lock na mão, a reserva consulta os conflitos e grava. A segunda requisição espera a primeira terminar. Quando chega a vez dela, a consulta já enxerga a reserva recém-gravada e devolve conflito. A cliente vê "Esse horário acabou de ser reservado. Escolha outro."
+
+Por que não uma restrição de unicidade no banco? Porque o conflito não é "mesmo horário". É sobreposição de intervalos de durações diferentes, e uma chave única não expressa isso. O PostgreSQL até tem restrição de exclusão por intervalo, mas a regra aqui depende de status, preparo e expediente. Com o lock, a regra fica em código legível e testável, e o banco só garante a ordem.
+
+## Provar com o banco de verdade
+
+Teste unitário com banco falso não prova concorrência. Por isso existe um teste de ponta a ponta contra o PostgreSQL real: duas reservas para o mesmo horário, disparadas ao mesmo tempo, com telefones diferentes.
+
+```ts
+const [first, second] = await Promise.all([book(PHONE_A), book(PHONE_B)]);
+expect([first.status(), second.status()].sort()).toEqual([201, 409]);
+```
+
+Uma confirma, a outra recebe 409 com o código `conflict`. Se alguém remover o lock um dia, esse teste quebra.
+
+## Regras que só valem para o site
+
+Algumas proteções existem porque o formulário é público:
+
+- Cada telefone pode ter no máximo 3 agendamentos futuros em aberto. Sem isso, uma pessoa lota a semana.
+- Um telefone bloqueado pela dona não agenda pelo site e recebe a orientação de falar pelo WhatsApp.
+- Se a cliente já existe, o agendamento não altera o nome nem o e-mail dela. O telefone vem de um formulário aberto, e quem digita o número de outra pessoa não pode trocar os dados dela.
+
+A dona do salão, pelo painel, pode pular a antecedência mínima e a grade para fazer um encaixe. O site nunca usa essas exceções.
+
+## O que fica
+
+A tela ajuda a escolher. A confirmação decide. Se você vai construir agendamento, a lição é esta: uma regra só, usada pela tela e pela reserva; o fuso do negócio fixo no código; e a conferência e a gravação dentro da mesma transação, com a concorrência provada contra o banco real.

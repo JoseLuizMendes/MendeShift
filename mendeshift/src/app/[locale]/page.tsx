@@ -21,7 +21,7 @@ export default async function HomePage({ params }: Props) {
   const { locale } = await params;
   const projects = getProjectsByLocale(locale);
 
-  const recentPosts = getBlogPosts(locale as Locale).slice(0, 1);
+  const recentPosts = getBlogPosts(locale as Locale).slice(0, 3);
   const tb = await getServerTranslations(locale, "blog");
 
   return (
@@ -39,6 +39,7 @@ export default async function HomePage({ params }: Props) {
           posts={recentPosts}
           locale={locale as Locale}
           title={tb("recent_title")}
+          cta={tb("recent_cta")}
         />
         <ColophonSection showProjectCta={false} />
       </main>
