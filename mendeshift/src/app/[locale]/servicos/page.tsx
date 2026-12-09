@@ -12,6 +12,14 @@ import { Button } from "@/_components/ui/button";
 import { Container } from "@/_components/ui/container";
 import { Eyebrow, SectionLead } from "@/_components/ui/section";
 
+/** Slug do serviço → valor do campo "serviço" do briefing (lead-options). */
+const briefingService: Record<string, string> = {
+  "sites-e-landing-pages": "site",
+  "sistemas-web": "sistema",
+  ecommerce: "ecommerce",
+  "design-e-branding": "design",
+};
+
 type Props = {
   params: Promise<{ locale: string }>;
 };
@@ -105,6 +113,9 @@ export default async function ServicesPage({ params }: Props) {
                     timeline: t.timeline_label,
                     price: t.price_label,
                     cta: t.cta_briefing,
+                    ctaHref: briefingService[service.slug]
+                      ? `/contato?servico=${briefingService[service.slug]}`
+                      : "/contato",
                   }}
                 />
               ))}
