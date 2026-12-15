@@ -26,7 +26,8 @@
     "skip_to_content": "Skip to content",
     "switch_to_portuguese": "Switch to Portuguese",
     "switch_to_english": "Switch to English",
-    "blog": "Blog"
+    "blog": "Blog",
+    "cv_label": "CV: résumé PDF (opens in a new tab)"
   },
   "hero": {
     "tagline": "Digital Studio / Vitória, Brazil",

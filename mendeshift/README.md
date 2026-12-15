@@ -79,6 +79,40 @@ via [Resend](https://resend.com).
 - **Validação zod** no servidor (schema compartilhado com o client).
 - **Fallback WhatsApp:** se a API falhar, o formulário oferece link `wa.me` com o briefing serializado.
 
+## Currículo sincronizado com o Google Docs
+
+O link **CV** do header abre `/api/cv/<locale>`, o PDF exportado do currículo no Google Docs.
+A fonte é o Docs; o site nunca escreve nele.
+
+```
+edição no Docs ─▶ Drive (files.watch) ─▶ /api/cv/webhook ─▶ QStash (+10 min, dedupe)
+                                                               │
+               /api/cv/check ◀─────────────────────────────────┘
+               ├─ editado há < 10 min → reagenda para o fim da janela
+               └─ saiu do arquivo → Redis cv:<locale> = {current, previous} + revalidateTag
+/api/cv/<locale> ─▶ Data Cache (persiste entre deploys) ─▶ Drive export só após revalidar
+cron diário /api/cv/renew ─▶ canal novo do Drive (dura 1 dia) + checagem de recuperação
+```
+
+- **Sem chave do Google:** Workload Identity Federation com o OIDC da Vercel (team issuer), pool
+  `vercel` no projeto GCP `363096737217`, service account `mendeshift-drive` com leitura nos 2 CVs.
+  A condição do provedor só aceita `project:mende-shift:environment:production`.
+- **Custo por edição:** avisos do Drive não tocam o Redis; 1 GET + 1 SET no Redis e poucas
+  mensagens do QStash por sessão de edição; 1 export do Drive no primeiro download seguinte.
+- **IDs fixos** (`src/lib/cv.ts`): editar o arquivo, nunca recriar (regra G14 do Life_Mode).
+  Arquivo na lixeira dispara um e-mail de alerta pelo Resend.
+- **Primeiro uso:** depois do deploy, rode o cron `/api/cv/renew` uma vez em Vercel → Settings →
+  Cron Jobs → Run, para abrir os canais sem esperar o horário.
+
+| Variável | Obrigatória | Descrição |
+| --- | --- | --- |
+| `CV_WEBHOOK_TOKEN` | Sim | Segredo aleatório do canal do Drive (`openssl rand -hex 32`). |
+| `CRON_SECRET` | Sim | Segredo do cron; a Vercel envia no `Authorization` (`openssl rand -hex 32`). |
+| `QSTASH_TOKEN` | Sim | Token do QStash (console do Upstash). |
+| `QSTASH_URL` | Não | URL regional do QStash, se o console mostrar uma. |
+| `QSTASH_CURRENT_SIGNING_KEY` / `QSTASH_NEXT_SIGNING_KEY` | Sim | Verificam que `/api/cv/check` foi chamado pelo QStash. |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Sim | Já usadas pelo rate limit; guardam a versão atual e a anterior. |
+
 ## Medição & Presença
 
 - **Vercel Analytics + Speed Insights:** montados no layout. Evento de conversão

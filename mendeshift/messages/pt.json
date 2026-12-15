@@ -26,7 +26,8 @@
     "skip_to_content": "Pular para o conteúdo",
     "switch_to_portuguese": "Mudar para Português",
     "switch_to_english": "Mudar para Inglês",
-    "blog": "Blog"
+    "blog": "Blog",
+    "cv_label": "CV: currículo em PDF (abre em nova aba)"
   },
   "hero": {
     "tagline": "Estúdio Digital / Vitória, ES",
