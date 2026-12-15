@@ -19,6 +19,8 @@ export async function PortfolioHeader({ locale }: { locale: string }) {
       <Link href={localeHref("/servicos", locale)}>{nav("services")}</Link>
       <Link href={localeHref("/blog", locale)}>{nav("blog")}</Link>
       <Link href={localeHref("/contato", locale)}>{nav("contact")}</Link>
+      {/* PDF gerado do Google Docs; <a> porque não é uma página do app. */}
+      <a href={`/api/cv/${locale}`} target="_blank" rel="noopener" aria-label={nav("cv_label")}>CV</a>
       <LanguageToggle />
     </div>
   );

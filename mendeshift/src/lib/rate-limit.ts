@@ -25,7 +25,7 @@ const token = process.env.UPSTASH_REDIS_REST_TOKEN;
 
 // Uma tentativa extra só: o padrão do cliente (5 retries com backoff) segura a
 // request por ~4,5 s quando o Redis está fora antes de finalmente falhar.
-const redis = url && token ? new Redis({ url, token, retry: { retries: 1 } }) : null;
+export const redis = url && token ? new Redis({ url, token, retry: { retries: 1 } }) : null;
 
 export const ipLimiter = redis
   ? new Ratelimit({
