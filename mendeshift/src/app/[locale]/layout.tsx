@@ -9,6 +9,7 @@ import { getServerTranslations, loadMessages } from "@/i18n/server";
 import { SITE_URL, localizedUrl, pageMetadata } from "@/lib/metadata";
 
 import { AnalyticsEvents } from "@/_components/analytics-events";
+import { AiView } from "@/_components/ai-view";
 import { PortfolioHeader } from "@/_components/portfolio-shell";
 import { SkipLink } from "@/_components/skip-link";
 import { SmoothScroll } from "@/_components/smooth-scroll";
@@ -184,6 +185,7 @@ export default async function LocaleLayout({ children, params }: Props) {
             <div id="main-content" tabIndex={-1} className="outline-none">
               {children}
             </div>
+            <AiView />
             <AnalyticsEvents />
             <Analytics/>
             <SpeedInsights/>

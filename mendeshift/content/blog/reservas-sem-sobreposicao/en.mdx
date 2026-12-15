@@ -6,14 +6,92 @@ date: "2026-11-11"
 tags: ["architecture","booking"]
 ---
 
-At [Mari Beauty](/en/projetos/belessence), two people can open the booking page and choose the same time. The available slots are a snapshot. The server checks the calendar again when a booking is submitted.
+At [Mari Beauty](/en/projetos/belessence), the client picks a service, sees the free times and confirms. It looks simple. The problem shows up when two people open the schedule at the same time and pick the same slot.
 
-## The interval a booking occupies
+The availability screen is a snapshot of the schedule taken when the page loaded. Between that snapshot and the click on confirm, another client may have booked. If the server trusts what the screen showed, the salon gets two people for the same chair.
 
-Each service has a start time and a period during which the calendar is blocked. Two appointments overlap when one starts before the other ends and ends after the other starts. That catches appointments with different start times whose durations still collide.
+This post shows how booking was built so that doesn't happen, and why the rule lives on the server, not on the screen.
 
-## Check and write in the same transaction
+## One rule, two places that use it
 
-Confirmation starts a transaction and takes a PostgreSQL lock on the calendar resource for that location. Within the transaction, the server checks for overlapping appointments. If it finds one, it rejects the request. If the time is still free, it writes the appointment before releasing the lock.
+The schedule has two moments. First, the screen asks for the free times of the day. Then, the booking asks to save one of them. The most common mistake is writing the rule twice: once to build the grid, once to validate the booking. Over time the two drift apart, and the screen starts offering a time the booking refuses, or the other way around.
 
-The second request waits for the first to finish. Its availability check sees the new appointment and can return a conflict to the interface. The decision happens on the server, next to the operation that changes the calendar.
+Here both routes call the same functions. The availability route uses `buildSlots`, the booking route uses `checkBooking`, and both live in the same file. A test guarantees that everything the grid offers, the booking accepts.
+
+The salon owner's admin panel also uses the same booking function as the site. Each one only translates the result its own way: the site turns it into an HTTP status, the panel into a message on screen.
+
+## What makes a time valid
+
+Before looking at the database, the booking checks whether the time makes sense. These rules are all configurable in the panel:
+
+- **Minimum notice.** The default is 60 minutes. Nobody books for five minutes from now.
+- **Booking window.** The default is 90 days. The schedule doesn't take requests for next year.
+- **Grid.** The start must be opening time plus a multiple of the interval, 30 minutes by default. The server refuses 10:07, even if someone sends it straight to the API. Odd start times fragment the schedule and leave gaps nobody can use.
+- **Business hours.** The appointment must start after opening, end by closing and not fall into a break.
+
+A day's hours come from the weekly schedule, but a calendar exception wins. A holiday closes the day; a special Saturday opens a day that is normally closed.
+
+## The salon's time zone, not the server's
+
+The server runs in UTC on Vercel. The salon is in São Paulo, three hours behind. If the code uses `getHours()`, an appointment at 23:30 on Tuesday becomes 02:30 on Wednesday and lands in the wrong day's hours.
+
+Every "wall clock" date becomes an instant through a function that pins the `America/Sao_Paulo` time zone. There is a test just for this: 23:30 in Brasília is still the same day, even though it's 02:30 the next day in UTC.
+
+## When two appointments overlap
+
+A service has a start, a duration and, if the salon sets one, a preparation time afterwards. The block ends when the service ends plus that preparation.
+
+Two appointments conflict when each one starts before the other ends. In code, the query looks for any active booking where:
+
+- the start is before the end of the new block;
+- the end of the block is after the start of the new appointment.
+
+That covers the case a naive "same start time" comparison misses: a service from 10:00 to 11:00 conflicts with another booked at 10:30, even though they start at different times.
+
+Only bookings that occupy the schedule count: requested, confirmed and completed. Cancelled and no-show free the slot.
+
+So the query doesn't scan the salon's whole history, it also limits the start to at most 12 hours before the new appointment. No service is longer than 600 minutes, so anything that started earlier has certainly ended. That bound lets the index on location and start time do the work.
+
+## Check and write with nobody in between
+
+Even with the right check, the main problem remains. Two requests arrive together. Both query the schedule, both see the slot free, both write.
+
+The fix was to serialize bookings per location with a PostgreSQL lock inside the transaction:
+
+```ts
+const resourceKey = `${input.locationId}:default`;
+await transaction.$executeRaw`
+  SELECT pg_advisory_xact_lock(hashtextextended(${resourceKey}, 0))
+`;
+```
+
+It's an advisory lock: it doesn't lock a table or a row. It locks a number derived from the location id. Whoever asks for the same number waits in line. And because it's transaction-scoped, it releases itself on commit or rollback, with no risk of getting stuck.
+
+Inside the transaction, holding the lock, the booking checks for conflicts and writes. The second request waits for the first to finish. When its turn comes, the query already sees the booking that was just saved and returns a conflict. The client sees "This time was just booked. Pick another one."
+
+Why not a unique constraint in the database? Because the conflict isn't "same time". It's overlap between intervals of different lengths, and a unique key can't express that. PostgreSQL does have exclusion constraints on ranges, but the rule here depends on status, preparation time and business hours. With the lock, the rule stays in readable, testable code, and the database only guarantees the order.
+
+## Proving it against the real database
+
+A unit test with a fake database doesn't prove concurrency. That's why there is an end-to-end test against real PostgreSQL: two bookings for the same time, fired at the same moment, with different phone numbers.
+
+```ts
+const [first, second] = await Promise.all([book(PHONE_A), book(PHONE_B)]);
+expect([first.status(), second.status()].sort()).toEqual([201, 409]);
+```
+
+One confirms, the other gets a 409 with the `conflict` code. If someone removes the lock one day, this test breaks.
+
+## Rules that only apply to the site
+
+Some protections exist because the form is public:
+
+- Each phone number can have at most 3 open future appointments. Without that, one person can fill the week.
+- A phone number blocked by the owner can't book through the site and is told to reach out on WhatsApp.
+- If the client already exists, the booking doesn't change her name or email. The phone number comes from an open form, and whoever types someone else's number can't change that person's details.
+
+The salon owner, through the panel, can skip the minimum notice and the grid to squeeze someone in. The site never uses those exceptions.
+
+## What stays
+
+The screen helps you choose. Confirmation decides. If you're building scheduling, here's the lesson: one rule, used by both the screen and the booking; the business time zone pinned in code; and the check and the write inside the same transaction, with concurrency proven against the real database.

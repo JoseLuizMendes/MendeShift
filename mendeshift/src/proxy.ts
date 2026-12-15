@@ -9,6 +9,6 @@ export const config = {
     // e as imagens OG. O Next anuncia a og:image com o locale explícito
     // (/pt/opengraph-image); passando pelo middleware, a do locale padrão
     // levaria um redirect — e nem todo crawler de preview segue redirect.
-    "/((?!api|_next|_vercel|.*\\..*|.*opengraph-image.*).*)",
+    "/((?!api|keystatic|_next|_vercel|.*\\..*|.*opengraph-image.*).*)",
   ],
 };

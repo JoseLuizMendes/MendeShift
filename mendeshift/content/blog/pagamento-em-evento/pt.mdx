@@ -6,14 +6,90 @@ date: "2026-11-11"
 tags: ["arquitetura","pagamentos"]
 ---
 
-No [site do meu casamento](/pt/projetos/wedding-platform), a data do evento definiu a ordem de trabalho. As primeiras jornadas a ficar prontas foram as que os convidados precisavam usar para confirmar presença e contribuir com a lista de presentes.
+No [site do meu casamento](/pt/projetos/wedding-platform), a data do evento definiu a ordem de trabalho. Eram cerca de 200 convidados e dois eventos: o chá de panela e o casamento. Cada um com lista de presença e lista de presentes, mais uma cota para a lua de mel paga pelo Mercado Pago. Depois da festa, uma galeria onde qualquer convidado podia mandar foto.
 
-## A página e a confirmação do pagamento
+Um sistema assim não tem segunda chance. Se o pagamento falha no dia, não existe "a gente corrige na próxima sprint". Por isso cada fluxo foi desenhado a partir de uma pergunta simples: o que acontece quando a internet, o convidado ou o provedor fazem a coisa errada?
 
-O checkout via Mercado Pago faz parte da jornada do convidado. A confirmação financeira chega pelo webhook do provedor. Como esse aviso pode chegar mais de uma vez, a rotina verifica se a contribuição já foi aprovada antes de repetir o processamento.
+## Confirmar presença sem criar conta
+
+Ninguém cria conta para ir a um casamento. A confirmação pede só nome, um contato e uma mensagem opcional. Os dois eventos têm tabelas separadas, porque a lista do chá não é a lista do casamento e o painel precisava mostrar cada uma do seu jeito.
+
+Parece pouco, e é de propósito. Cada campo a mais é um convidado a menos que termina o formulário.
+
+## Reservar um presente sem expor o telefone
+
+A lista de presentes tinha um problema clássico: dois convidados comprando a mesma panela. A solução foi a reserva. O convidado escolhe o presente, informa nome e telefone e recebe um código de 6 dígitos. O presente sai da lista por 48 horas.
+
+O telefone serve para recuperar o código, não para ser exibido. Ele é gravado como hash SHA-256, e o painel só mostra uma versão mascarada:
+
+```ts
+export function hashPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return createHash('sha256').update(digits).digest('hex');
+}
+```
+
+Se o convidado perder o código, digita o telefone de novo. O sistema compara os hashes e, se baterem, gera um código novo. Com o código, ele pode cancelar a reserva ou marcar o presente como comprado.
+
+A rota de reserva aceita no máximo 10 pedidos a cada 10 minutos por origem. Uma lista de presentes aberta na internet é um convite para alguém reservar tudo de brincadeira.
+
+Para quem preferia comprar direto numa loja, o painel tem uma chave por evento: mostrar a lista ou mostrar os links das lojas. A troca não exige deploy.
+
+## O pagamento é confirmado pelo provedor, não pelo navegador
+
+A cota da lua de mel usa o checkout do Mercado Pago. O fluxo tem três momentos:
+
+1. Quando o convidado clica em pagar, o servidor cria a preferência no Mercado Pago e grava uma contribuição **pendente**.
+2. O convidado paga fora do site.
+3. O Mercado Pago avisa o servidor pelo webhook. Só aí a contribuição vira **aprovada** e o valor entra na meta.
+
+A regra é: a página de "obrigado" não confirma nada. Ela pode ser aberta por qualquer pessoa, com qualquer parâmetro na URL. Quem confirma é o provedor.
+
+Por isso o webhook verifica a assinatura antes de ler o pagamento. O Mercado Pago assina cada aviso com HMAC-SHA256 sobre o id do pagamento, o id da requisição e o horário. O servidor refaz a conta com o segredo e compara em tempo constante:
+
+```ts
+const signedString = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
+```
+
+Aviso sem assinatura válida recebe 401 e para ali. Com a assinatura válida, o servidor não confia no corpo do aviso: busca o pagamento completo na API do Mercado Pago e decide pelo status que veio de lá.
+
+Aprovar a contribuição e somar o valor na meta acontecem na mesma transação do banco. Ou as duas coisas acontecem, ou nenhuma. A barra de progresso da lua de mel nunca mostra um valor que a lista de contribuições não explica.
+
+Pagamento recusado, cancelado ou estornado apaga a contribuição pendente.
+
+## Avisos repetidos
+
+O Mercado Pago pode mandar o mesmo aviso mais de uma vez. Se a rede cai antes de ele receber a resposta, ele tenta de novo. Um webhook ingênuo soma o mesmo pagamento duas vezes.
+
+A rotina tem três tentativas em ordem: aprovar a contribuição pendente pelo id da preferência; se não achar, procurar uma contribuição já aprovada com o mesmo id de transação; se também não achar, criar uma contribuição nova já aprovada. O id da transação é único no banco, então o mesmo pagamento não vira duas linhas.
+
+Quando algo dá errado no processamento, o webhook responde 200 mesmo assim e registra o erro para revisão manual. Foi uma escolha consciente: com data fixa, eu preferia ver o erro no log e resolver à mão do que deixar o provedor repetindo o aviso em cima de um estado quebrado.
 
 ## A galeria depois da festa
 
-A galeria colaborativa tinha uma necessidade diferente. Os convidados deveriam poder enviar fotos sem criar conta. O envio usa acesso temporário e grava o arquivo diretamente no armazenamento, sem passar a foto inteira pelo servidor da aplicação.
+A galeria colaborativa tinha outra necessidade. Os convidados deveriam mandar fotos do celular, sem criar conta.
 
-O case reúne as decisões de cada jornada e mostra a página pública por onde o convidado chegava à confirmação de presença.
+Fotos de celular são pesadas. Passar cada uma pelo servidor da aplicação seria lento e caro. O envio vai direto do navegador para o Cloudinary, com upload assinado:
+
+1. O navegador pede uma assinatura ao servidor.
+2. O servidor assina pasta e horário com o segredo, que nunca sai dele.
+3. O navegador envia a foto ao Cloudinary com essa assinatura.
+4. O navegador avisa o servidor, que confere se a URL e o id da foto são da pasta da galeria antes de gravar.
+
+A rota de assinatura aceita 8 pedidos a cada 10 minutos por origem, para não virar uma fonte de assinaturas grátis. O formulário tem um campo escondido que só robô preenche. E cada telefone manda uma foto: a segunda tentativa recebe 409.
+
+## O que eu corrigiria hoje
+
+Escrever este texto me fez reler o código com calma, e três pontos merecem conserto.
+
+**A reserva confere e depois grava.** O serviço lê o presente, vê que está livre e só então grava a reserva. Dois convidados clicando no mesmo segundo podem passar pela checagem juntos. O certo é uma única escrita condicional: reservar só onde o presente ainda está livre, e conferir se alguma linha mudou.
+
+**A aprovação não olha o status atual.** A primeira tentativa do webhook aprova pelo id da preferência sem checar se a contribuição já estava aprovada. Um aviso repetido pode somar o valor na meta duas vezes. A correção é a mesma ideia: aprovar só onde o status ainda é pendente.
+
+**O botão de emergência confia demais.** Enquanto o webhook não funcionava em produção, criei uma rota no painel que aprova as contribuições pendentes da última hora. Ela não consulta o Mercado Pago. Resolveu o momento, mas é exatamente o tipo de atalho que deveria ter sido apagado depois.
+
+Com 200 convidados, falhas assim quase nunca aparecem: é raro duas pessoas clicarem no mesmo segundo. Mas sistema que funciona porque o volume é baixo não é sistema confiável.
+
+## O que ficou
+
+O case reúne as decisões de cada jornada e mostra a página pública por onde o convidado chegava à confirmação de presença. Se você vai construir algo com data marcada, a lição que eu levaria é esta: escreva cada fluxo pensando no que dá errado, deixe o provedor ser a fonte da verdade e releia o código depois que a pressa passa.

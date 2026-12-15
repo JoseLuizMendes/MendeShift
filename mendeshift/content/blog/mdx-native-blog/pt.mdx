@@ -6,16 +6,49 @@ date: "2026-08-08"
 tags: ["arquitetura", "opinião", "nextjs"]
 ---
 
-A maioria dos blogs de dev mora numa plataforma de terceiros. É um ótimo padrão — até o blog fazer parte de um site cujo propósito inteiro é demonstrar **como** você constrói as coisas.
+A maioria dos blogs de dev mora numa plataforma de terceiros. É um bom padrão, até o blog fazer parte de um site cujo propósito é mostrar **como** você constrói as coisas.
 
-No MendeShift eu quis que os textos fossem **parte do código**: versionados no git, revisados como qualquer outra mudança, e renderizados no build com zero backend. Sem CMS, sem banco, sem fetch em runtime.
+No MendeShift eu quis que os textos fossem parte do código: versionados no Git, revisados como qualquer outra mudança e renderizados no build. Sem banco e sem busca de conteúdo em tempo de execução.
 
-## O formato de um post
+Este texto conta como isso foi montado, o que cada decisão resolve e o que mudou quando eu precisei de um painel para escrever.
 
-Cada post é uma pasta com um arquivo MDX por idioma:
+## Um post é uma pasta
+
+Cada post é uma pasta em `content/blog/`, com um arquivo por idioma:
+
+```
+content/blog/reservas-sem-sobreposicao/
+  pt.mdx
+  en.mdx
+```
+
+O arquivo começa com um cabeçalho em YAML (título, slug, descrição, data, assuntos e rascunho) e segue com o texto em MDX. A pasta é a identidade do post. O slug pode ser diferente em cada idioma, porque URL em português deve estar em português.
+
+## O cabeçalho é validado, não confiado
+
+Um erro de digitação no cabeçalho não pode virar uma página quebrada no ar. Por isso o cabeçalho passa por um schema do Zod antes de qualquer coisa:
+
+- o slug precisa ser kebab-case;
+- a data precisa ser uma data real no formato `AAAA-MM-DD`, e não só parecer uma;
+- os assuntos são normalizados: sem espaço sobrando, em minúsculas, sem item vazio;
+- rascunho é falso se ninguém disser o contrário.
+
+Se algo falha, o build para com uma mensagem que diz o arquivo e o campo:
+
+```
+Frontmatter inválido em content/blog/<pasta>/pt.mdx — date: date não é uma data válida
+```
+
+Depois de ler todos os arquivos, o índice confere uma regra que o schema sozinho não vê: dois posts não podem ter o mesmo slug no mesmo idioma. Se tiverem, o build para e diz quais pastas brigam.
+
+## Funções puras, disco por fora
+
+A parte mais importante não aparece na tela. A camada de dados do blog é dividida em duas:
+
+- **O núcleo puro.** Funções que recebem posts já lidos e devolvem dados: listar por idioma, achar um post, montar os assuntos, gerar as rotas estáticas. Nenhuma delas toca o disco.
+- **A casca de leitura.** Uma função fina que lê as pastas, monta o índice uma vez, guarda em cache e entrega ao núcleo.
 
 ```ts
-// src/lib/blog.ts — o núcleo puro, sem filesystem à vista
 export function listPostsFromIndex(
   index: LoadedPost[],
   locale: Locale,
@@ -28,14 +61,45 @@ export function listPostsFromIndex(
 }
 ```
 
-A camada de dados é um conjunto de **funções puras** — recebem posts já parseados e devolvem dados. Ler arquivos do disco é uma casca fina por cima. Essa separação é o jogo inteiro: é o *seam* que eu testo sem tocar no filesystem, e o *seam* que eu trocaria se um dia migrasse pra um CMS.
+Essa separação dá duas coisas. A primeira é teste rápido: as regras do blog são testadas com dados em memória, sem criar arquivo nenhum. A segunda é troca barata: se um dia o conteúdo vier de outro lugar, só a casca muda.
+
+## Dois idiomas sem página faltando
+
+O site tem português e inglês. Nem todo post precisa existir nos dois desde o primeiro dia.
+
+Quando um post só existe num idioma, a página do outro idioma mostra a versão disponível e avisa. O índice gera as rotas estáticas desses casos também, para que a página exista no build e não dê 404. O botão de idioma leva para o slug equivalente, e as tags de idioma alternativo no `<head>` dizem aos buscadores qual página é tradução de qual.
+
+## O que sai do build
+
+Como tudo é arquivo, o build gera junto com as páginas:
+
+- o feed RSS de cada idioma, em `/blog/feed.xml` e `/en/blog/feed.xml`;
+- a lista de posts no `llms.txt`, para assistentes de IA acharem o conteúdo;
+- o tempo de leitura de cada post, contado pelas palavras do texto, sem os blocos de código;
+- o índice da lateral, montado pelos intertítulos do texto.
+
+O destaque de sintaxe dos blocos de código também acontece no build, com o Shiki. O navegador recebe HTML pronto e nenhum JavaScript para colorir código. Algumas cores do tema não tinham contraste suficiente sobre o fundo escuro, então o build troca essas cores por tons próximos que passam no critério AA de acessibilidade.
+
+## Rascunho existe, mas não vaza
+
+Um post com `draft: true` aparece quando eu rodo o site na minha máquina e some em produção. Assim dá para ver o texto no layout real antes de publicar, sem branch separado e sem risco de ele aparecer no ar por engano.
+
+## Quando eu precisei de um painel
+
+Escrever MDX no editor de código é ótimo para mim. Não é ótimo para revisar um texto no celular ou para alguém que não abre um repositório. Eu precisava de um painel, mas não queria abrir mão da decisão principal: o conteúdo continua sendo arquivo no Git.
+
+A escolha foi o Keystatic. Ele lê e grava os mesmos arquivos MDX das pastas. Na minha máquina, salva direto no disco. Em produção, ele grava fazendo commit no repositório do GitHub. O painel é só outra forma de editar os mesmos arquivos, e cada texto salvo passa pelo mesmo build e pela mesma validação.
+
+Dois cuidados foram necessários:
+
+- **A data.** O painel grava a data sem aspas, e o YAML lê isso como objeto de data, não como texto. O schema passou a aceitar os dois formatos e converter para `AAAA-MM-DD`. Um teste cobre o caso.
+- **A porta fechada.** Sem as credenciais do GitHub configuradas, o painel e a API dele respondem 404 em produção, e o `robots.txt` pede aos buscadores para não indexar `/keystatic`.
 
 ## Por que isso se sustenta
 
-- **YAGNI** — sem newsletter, sem comentários, sem busca. Só posts. A arquitetura deixa espaço pra isso, mas não paga por isso hoje.
-- **Testável** — o schema do frontmatter, o fallback de idioma, o mapa de slug: tudo coberto por testes que rodam em milissegundos.
-- **Honesto** — o blog é, ele mesmo, um exemplo dos princípios sobre os quais ele fala.
+- **Só o necessário.** Sem newsletter, sem comentários, sem busca. A arquitetura deixa espaço, mas não paga por isso hoje.
+- **Erro aparece cedo.** Cabeçalho errado, data inválida e slug duplicado param o build, não a página no ar.
+- **Testável.** Schema, fallback de idioma, tempo de leitura e índice são cobertos por testes que rodam em milissegundos.
+- **Coerente.** O blog é um exemplo dos princípios sobre os quais ele fala.
 
 > A melhor peça de portfólio é o próprio portfólio.
-
-Em breve, mais — sobre arquitetura, sobre o que estou aprendendo, e sobre as opiniões que eu não consigo guardar pra mim.

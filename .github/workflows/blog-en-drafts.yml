@@ -1,0 +1,45 @@
+name: Rascunho EN do blog
+
+# Quando um post em português é salvo (pelo painel Keystatic ou por commit),
+# cria o en.mdx que falta como rascunho, para ser traduzido no painel.
+on:
+  push:
+    branches: [main]
+    paths: ["mendeshift/content/blog/**/pt.mdx"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blog-en-drafts
+  cancel-in-progress: false
+
+jobs:
+  rascunho-en:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mendeshift
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mendeshift/pnpm-lock.yaml
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Criar rascunhos EN
+        run: node scripts/blog-en-drafts.mjs
+      - name: Commit
+        run: |
+          if [ -z "$(git status --porcelain content/blog)" ]; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add content/blog
+          git commit -m "content(blog): rascunho EN criado a partir do post em português"
+          git push

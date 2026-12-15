@@ -6,7 +6,7 @@ import { useTranslations } from "@/i18n/context";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-import { prefersReducedMotion } from "@/lib/motion";
+import { prefersReducedMotion, whenNear } from "@/lib/motion";
 import { HighlightText } from "@/_components/highlight-text";
 import { Container } from "@/_components/ui/container";
 import { Eyebrow, Section, SectionTitle } from "@/_components/ui/section";
@@ -33,40 +33,42 @@ export function PrinciplesSection() {
     if (!sectionRef.current || !headerRef.current || !listRef.current) return;
     if (prefersReducedMotion()) return;
 
-    const ctx = gsap.context(() => {
-      gsap.from(headerRef.current, {
-        x: -60,
-        opacity: 0,
-        duration: 1,
-        ease: "power3.out",
-        scrollTrigger: {
-          trigger: headerRef.current,
-          start: "top 85%",
-          toggleActions: "play none none none",
-        },
-      });
-
-      const list = listRef.current;
-      if (!list) return;
-
-      const articles = list.querySelectorAll("article");
-      articles.forEach((article, index) => {
-        const fromX = index % 2 === 1 ? 80 : -80;
-        gsap.from(article, {
-          x: fromX,
+    return whenNear(sectionRef.current, () => {
+      const ctx = gsap.context(() => {
+        gsap.from(headerRef.current, {
+          x: -60,
           opacity: 0,
-          duration: 0.9,
+          duration: 1,
           ease: "power3.out",
           scrollTrigger: {
-            trigger: article,
+            trigger: headerRef.current,
             start: "top 85%",
             toggleActions: "play none none none",
           },
         });
-      });
-    }, sectionRef);
 
-    return () => ctx.revert();
+        const list = listRef.current;
+        if (!list) return;
+
+        const articles = list.querySelectorAll("article");
+        articles.forEach((article, index) => {
+          const fromX = index % 2 === 1 ? 80 : -80;
+          gsap.from(article, {
+            x: fromX,
+            opacity: 0,
+            duration: 0.9,
+            ease: "power3.out",
+            scrollTrigger: {
+              trigger: article,
+              start: "top 85%",
+              toggleActions: "play none none none",
+            },
+          });
+        });
+      }, sectionRef);
+
+      return () => ctx.revert();
+    });
   }, []);
 
   return (

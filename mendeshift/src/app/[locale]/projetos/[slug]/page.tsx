@@ -113,6 +113,9 @@ export default async function ProjectPage({ params }: Props) {
                   quality={90}
                   fill
                   preload
+                  fetchPriority="high"
+                  // A imagem chega antes do texto pintar; decodificar junto evita um quadro só de texto.
+                  decoding="sync"
                 />
               </div>
               <figcaption className="portfolio-mono">

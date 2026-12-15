@@ -6,7 +6,7 @@ import { useTranslations } from "@/i18n/context";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-import { prefersReducedMotion } from "@/lib/motion";
+import { prefersReducedMotion, whenNear } from "@/lib/motion";
 import { Card } from "@/_components/ui/card";
 import { Container } from "@/_components/ui/container";
 import { Separator } from "@/_components/ui/separator";
@@ -30,40 +30,42 @@ export function ExperienceSection({
     if (!sectionRef.current) return;
     if (prefersReducedMotion()) return;
 
-    const ctx = gsap.context(() => {
-      if (headerRef.current) {
-        gsap.from(headerRef.current, {
-          x: -60,
-          opacity: 0,
-          duration: 1,
-          ease: "power3.out",
-          immediateRender: false,
-          scrollTrigger: {
-            trigger: headerRef.current,
-            start: "top 85%",
-            toggleActions: "play none none none",
-          },
-        });
-      }
+    return whenNear(sectionRef.current, () => {
+      const ctx = gsap.context(() => {
+        if (headerRef.current) {
+          gsap.from(headerRef.current, {
+            x: -60,
+            opacity: 0,
+            duration: 1,
+            ease: "power3.out",
+            immediateRender: false,
+            scrollTrigger: {
+              trigger: headerRef.current,
+              start: "top 85%",
+              toggleActions: "play none none none",
+            },
+          });
+        }
 
-      if (roleRef.current) {
-        gsap.from(roleRef.current, {
-          y: 30,
-          opacity: 0,
-          duration: 0.8,
-          ease: "power3.out",
-          immediateRender: false,
-          scrollTrigger: {
-            trigger: roleRef.current,
-            start: "top 88%",
-            toggleActions: "play none none none",
-          },
-        });
-      }
+        if (roleRef.current) {
+          gsap.from(roleRef.current, {
+            y: 30,
+            opacity: 0,
+            duration: 0.8,
+            ease: "power3.out",
+            immediateRender: false,
+            scrollTrigger: {
+              trigger: roleRef.current,
+              start: "top 88%",
+              toggleActions: "play none none none",
+            },
+          });
+        }
 
-    }, sectionRef);
+      }, sectionRef);
 
-    return () => ctx.revert();
+      return () => ctx.revert();
+    });
   }, []);
 
   return (

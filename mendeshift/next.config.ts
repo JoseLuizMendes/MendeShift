@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 // Content-Security-Policy. Mantém 'unsafe-inline' em script/style porque o
@@ -29,6 +30,21 @@ const csp = [
   "object-src 'none'",
 ].join("; ");
 
+// O painel /keystatic fala direto com o GitHub pelo navegador (GraphQL, REST e
+// arquivos brutos) e carrega a fonte Inter do Google. Só essa rota recebe essas origens.
+const keystaticCsp = [
+  "default-src 'self'",
+  scriptSrc,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://vitals.vercel-insights.com https://va.vercel-scripts.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://github.com",
+  "object-src 'none'",
+].join("; ");
+
 const securityHeaders = [
   { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" },
@@ -46,8 +62,22 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Na Vercel os chunks são imutáveis por nome: se o nome não muda, a CDN segue servindo a
+  // versão antiga e a dica de compilação (abaixo) não chega ao navegador. O sal muda o nome
+  // de todos os chunks. Troque o valor sempre que mudar o que compile-hints escreve.
+  outputHashSalt: "v8-compile-hints-1",
+  compiler: {
+    // Dicas de compilação do V8 nos chunks de abertura (ver scripts/compile-hints.mjs).
+    // Roda aqui, e não depois do `next build`: na Vercel o adaptador copia os arquivos
+    // para a saída ainda dentro do build, e um passo posterior não chegava a produção.
+    runAfterProductionCompile: async ({ distDir, projectDir }) => {
+      const { addCompileHints } = await import("./scripts/compile-hints.mjs");
+      const marked = addCompileHints(path.resolve(projectDir, distDir));
+      console.log(`compile-hints: ${marked.length} chunk(s) marcados`);
+    },
+  },
   images: {
-    formats: ["image/webp"],
+    formats: ["image/avif", "image/webp"],
     qualities: [75, 90],
   },
 
@@ -62,8 +92,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        // Tudo menos o painel, que tem a própria política logo abaixo.
+        source: "/((?!keystatic(?:/|$)).*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/keystatic/:path*",
+        headers: securityHeaders.map((h) =>
+          h.key === "Content-Security-Policy" ? { ...h, value: keystaticCsp } : h,
+        ),
       },
     ];
   },

@@ -455,3 +455,334 @@ body {
   }
 }
 
+
+/* ---------------------------------------------------------------------------
+   Agentic build (ilustração). Camada própria, fora do layout: não recebe
+   clique, não ocupa espaço e não altera nenhuma seção. Sem blur (00-DNA §2).
+--------------------------------------------------------------------------- */
+.ab-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+}
+.ab-box {
+  --ab-color: var(--foreground);
+  position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform;
+  border: 1px solid var(--ab-color);
+  visibility: hidden;
+}
+.ab-box b {
+  position: absolute; width: 7px; height: 7px;
+  background: var(--background); border: 1px solid var(--ab-color);
+}
+.ab-box b:nth-child(1) { left: -4px; top: -4px; }
+.ab-box b:nth-child(2) { right: -4px; top: -4px; }
+.ab-box b:nth-child(3) { left: -4px; bottom: -4px; }
+.ab-box b:nth-child(4) { right: -4px; bottom: -4px; }
+.ab-box span, .ab-cursor em {
+  position: absolute; padding: 2px 6px; white-space: nowrap;
+  font: normal 10px/1.4 var(--font-mono), ui-monospace, monospace; letter-spacing: .06em;
+  background: var(--ab-color); color: var(--background);
+}
+.ab-box span { left: 0; bottom: calc(100% + 6px); }
+.ab-cursor {
+  --ab-color: var(--foreground);
+  position: absolute; left: 0; top: 0; will-change: transform;
+  opacity: 0; transition: opacity .3s var(--ease-interaction);
+}
+.ab-cursor svg { display: block; }
+.ab-cursor svg path { fill: var(--ab-color); stroke: var(--background); }
+.ab-cursor em { left: 16px; top: 16px; }
+.ab-accent { --ab-color: var(--accent); }
+/* Ainda não construído: ocupa o espaço (sem salto de layout) e segue no DOM para leitor de tela. */
+.ab-pending { opacity: 0 !important; }
+.ab-caret {
+  position: absolute; left: 0; top: 0; width: 2px; will-change: transform;
+  background: var(--accent); visibility: hidden;
+}
+
+/* Trajetória (/experience) — movimento em trajectory-motion.tsx */
+/* Header transparente por cima da foto só nesta página (a foto é o cenário). */
+body:has(.tj-hero) .portfolio-header {
+  position: absolute; inset-inline: 0; top: 0; background: transparent; border-color: transparent;
+}
+.tj-hero-title { font-size: clamp(2rem, 9.4vw, 15rem); padding-top: .14em; }
+/* A letra-portal: a câmera entra por ela (escala com origem no centro do traço). */
+.tj-portal { display: inline-block; }
+/* Text wipe (molde Production Portugal): bloco da cor do texto varre a linha e revela o texto. */
+.tj-wipe-line { position: relative; display: block; width: fit-content; max-width: 100%; }
+.tj-wipe-text { position: relative; z-index: 1; display: inline-block; }
+.tj-wipe-bar {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: currentColor; transform: scaleX(0); transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A foto da abertura assenta devagar. Só escala, nunca opacidade: entra no LCP no 1º quadro. */
+  .tj-hero-img { animation: tj-settle 2.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes tj-settle { from { transform: scale(1.06); } to { transform: scale(1); } }
+/* TOTVS: com JS no desktop, só a linha em leitura fica acesa (as outras ficam com o título apagado). */
+.tj-result-title { transition: color .5s, transform .7s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-results.is-live .tj-result:not(.is-on) .tj-result-title { color: var(--muted-foreground); }
+.tj-results.is-live .tj-result.is-on .tj-result-title { transform: translateX(1rem); }
+/* Com a lista animada as linhas se sobrepõem por transform: o fio de cada linha passa para o topo dela. */
+.tj-results.is-live { border-bottom: 1px solid var(--border); }
+.tj-results.is-live .tj-result { border-bottom-color: transparent; }
+.tj-results.is-live .tj-result + .tj-result { border-top: 1px solid var(--border); }
+/* O resultado da linha aberta sobe para o lugar quando ela acende. */
+.tj-results.is-live [data-tj-result-text] { transition: opacity .6s, transform .8s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-results.is-live .tj-result:not(.is-on) [data-tj-result-text] { opacity: 0; transform: translateY(1.25rem); }
+/* Projetos: card em forma de pasta (aba no topo), no desenho do glifo de pasta da home. */
+.tj-folder {
+  --tab-h: 2.25rem; --tab-w: 58%;
+  position: relative; display: block; background: var(--card); color: var(--foreground);
+  clip-path: polygon(0 0, var(--tab-w) 0, calc(var(--tab-w) + var(--tab-h)) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%);
+  transition: transform .6s cubic-bezier(0.22, 1, 0.36, 1), background-color .4s;
+}
+.tj-folder-tab {
+  display: flex; align-items: center; gap: .9rem; height: var(--tab-h); width: var(--tab-w);
+  padding-inline: 1.25rem; color: var(--muted-foreground); transition: color .4s;
+}
+.tj-folder-arrow { color: var(--muted-foreground); transition: color .4s, transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-folder:is(:hover, :focus-visible) { transform: translateY(-.5rem); }
+.tj-folder:is(:hover, :focus-visible) .tj-folder-tab,
+.tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { color: var(--accent); }
+.tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { transform: translate(.2rem, -.2rem); }
+.tj-folder:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .tj-folder, .tj-folder-arrow { transition: none; }
+  .tj-folder:is(:hover, :focus-visible), .tj-folder:is(:hover, :focus-visible) .tj-folder-arrow { transform: none; }
+}
+/* PRODEST: o índice preso acende o sistema em leitura. */
+.tj-sys-link { color: var(--muted-foreground); transition: color .4s, transform .6s cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-sys-link.is-on { transform: translateX(.75rem); }
+.tj-sys-link.is-on { color: var(--foreground); }
+.tj-sys-link.is-on span:first-child { color: var(--accent); }
+
+
+/* Linha do tempo com JS (toda largura): a seção ganha a altura do percurso e o palco fica preso por
+   sticky (sem pin do ScrollTrigger: sticky não conta como CLS e não treme na rolagem por toque).
+   Sem JS ou com movimento reduzido, fica a lista vertical no celular e a faixa parada no computador. */
+.tj-js .tj-tl { display: block; min-height: 0; padding-block: 0; }
+.tj-js .tj-tl-stage { position: sticky; top: 0; height: 100lvh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+@media (max-width: 1023px) {
+  .tj-js .tj-tl-track { flex-direction: row; width: max-content; gap: 0; }
+  .tj-js .tj-tl-item { width: min(78vw, 26rem); padding-right: 2.5rem; }
+}
+
+
+/* ---- Trajetória · 06 Daqui pra frente: grade viva (molde Longbow) ----
+   As posições das linhas são frações da cena (--x1..--x3, --y1..--y2). Linhas, cruzes, recortes dos
+   painéis e o texto andam por transform e clip-path: nada muda de tamanho no layout (CLS zero).
+   --w e --h são a largura e a altura visível da cena, gravadas pelo JS; sem JS valem 100vw e 100lvh. */
+.tj-next { --x1: .25; --x2: .5; --x3: .75; --y1: .24; --y2: .7; --w: 100vw; --h: 100lvh; position: relative; }
+.tj-next-stage { height: 100lvh; min-height: 36rem; }
+.tj-js .tj-next-stage { position: sticky; top: 0; }
+.tj-grid { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.tj-gl { position: absolute; left: 0; top: 0; background: rgb(255 255 255 / .16); }
+.tj-gl-v { width: 1px; height: 100%; transform: translate3d(calc(var(--x) * var(--w)), 0, 0); }
+.tj-gl-h { height: 1px; width: 100%; transform: translate3d(0, calc(var(--y) * var(--h)), 0); }
+.tj-gx { position: absolute; left: 0; top: 0; width: 11px; height: 11px;
+  transform: translate3d(calc(var(--x) * var(--w) - 5px), calc(var(--y) * var(--h) - 5px), 0); }
+.tj-gx::before, .tj-gx::after { content: ""; position: absolute; background: rgb(255 255 255 / .7); }
+.tj-gx::before { left: 5px; top: 0; width: 1px; height: 11px; }
+.tj-gx::after { top: 5px; left: 0; height: 1px; width: 11px; }
+/* Rótulo e fatos na margem da grade, fora dos cartões. */
+.tj-meta { position: absolute; inset: auto 0 0 0; z-index: 30; display: flex; justify-content: space-between;
+  gap: 1rem; padding: 1.5rem; pointer-events: none; }
+/* Sem JS ou com movimento reduzido: os três cartões em lista, na base da cena. */
+.tj-cards { position: absolute; inset: auto 0 4rem 0; z-index: 20; display: grid; gap: 1px;
+  list-style: none; margin: 0; padding: 0; }
+.tj-cell { background: rgb(11 12 15 / .84); }
+.tj-cell-in { padding: 1.5rem; }
+@media (min-width: 1024px) { .tj-cards { grid-template-columns: repeat(3, 1fr); } }
+/* Com JS: cada cartão ocupa o quadrado inteiro da grade, entre as linhas l, r, t (--y1) e b (--y2).
+   O conteúdo tem o tamanho do quadrado no seu estado (--cwpx/--chpx) e o JS ajusta o título até
+   título e texto preencherem o quadrado. --o abre de baixo para cima, --q fecha de baixo para cima. */
+.tj-js .tj-cards { inset: 0; display: block; }
+.tj-js .tj-cell { --o: 0; --q: 0; --b: var(--y2);
+  position: absolute; inset: 0;
+  clip-path: inset(calc((var(--b) - (var(--b) - var(--t)) * var(--o)) * var(--h)) calc((1 - var(--r)) * var(--w))
+    calc(((1 - var(--b)) + (var(--b) - var(--t)) * var(--q)) * var(--h) + (100% - var(--h))) calc(var(--l) * var(--w))); }
+.tj-js .tj-cell-in { position: absolute; left: 0; top: 0; container-type: size;
+  width: var(--cwpx); height: var(--chpx);
+  display: flex; flex-direction: column; justify-content: space-between; padding: clamp(1.25rem, 2.2vw, 2.5rem);
+  transform: translate3d(calc(var(--l) * var(--w)), calc(var(--t) * var(--h)), 0); }
+.tj-js .tj-cell-in p { margin: 0; max-width: none; font-size: min(5.6cqw, 6cqh); line-height: 1.45; }
+.tj-cell-l { --l: 0; --r: var(--x1); --t: var(--y1); }
+.tj-cell-r { --l: var(--x3); --r: 1; --t: var(--y1); }
+@media (max-width: 1023px) {
+  .tj-next { --y1: .62; --y2: .92; }
+  .tj-meta { inset: 0 0 auto 0; flex-direction: column; padding-top: 4.75rem; }
+  .tj-cell-l { --r: var(--x3); }
+  .tj-cell-r { --l: var(--x1); }
+}
+
+/* Abertura: na tela em pé não há efeito de profundidade (o título fica embaixo, longe do rosto, e
+   nenhuma letra passa por trás da pessoa): o recorte some. */
+/* inline-block: a divisão do título em linhas (SplitText) mantém a palavra inteira e medível. */
+[data-tj-behind] { display: inline-block; }
+@media (max-aspect-ratio: 1/1) { .tj-hero-cut { display: none; } }
+
+/* Índice de ferramentas: sem JS, tudo legível; com JS, só a linha no centro acende e avança um pouco. */
+/* Apagado pela cor (não por opacidade), no mínimo do contraste para texto grande (3:1); a legenda
+   pequena fica com a cor própria (4,5:1). */
+.tj-js .tj-index-row > span:first-child { color: rgb(243 243 243 / .4); transition: color .35s ease; }
+.tj-js .tj-index-row { transition: transform .5s cubic-bezier(.22,1,.36,1); }
+.tj-js .tj-index-row.is-on > span:first-child { color: rgb(243 243 243); }
+.tj-js .tj-index-row.is-on { transform: translateX(clamp(.75rem, 2vw, 2rem)); }
+@media (prefers-reduced-motion: reduce) { .tj-js .tj-index-row.is-on { transform: none; } }
+
+/* Blog — lista, artigo e bloco da home (molde: índice tipográfico com grade). */
+body:has(.blog-hero) .portfolio-header {
+  position: absolute; inset-inline: 0; top: 0; background: transparent; border-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+.blog-hero { position: relative; height: clamp(560px, 82svh, 800px); overflow: hidden; }
+.blog-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 40%; }
+.blog-hero::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(transparent 40%, var(--background) 96%);
+}
+.blog-hero-text { position: absolute; z-index: 2; left: var(--portfolio-mobile-gutter); right: var(--portfolio-mobile-gutter); bottom: 1.5rem; }
+.blog-hero-title { font: 400 4rem/.95 var(--font-display), sans-serif; text-transform: uppercase; }
+.blog-hero-lead { margin-top: .65rem; max-width: 24rem; font: 400 .8125rem/1.6 var(--font-mono), monospace; color: color-mix(in oklab, var(--foreground) 80%, transparent); }
+@media (min-width: 768px) {
+  .blog-hero-img { object-position: 60% 30%; }
+  .blog-hero::after {
+    background:
+      linear-gradient(90deg, color-mix(in oklab, var(--background) 80%, transparent) 0%, color-mix(in oklab, var(--background) 20%, transparent) 45%, transparent 70%),
+      linear-gradient(transparent 70%, var(--background));
+  }
+  .blog-hero-text { left: clamp(1.5rem, 6.25vw, 7.5rem); bottom: 5.5rem; }
+  .blog-hero-title { font-size: 5.5rem; }
+  .blog-hero-lead { margin-top: 1rem; font-size: .875rem; }
+}
+
+.blog-grid { position: relative; border-top: 1px solid var(--border); }
+.blog-dot { display: none; }
+.blog-grid-aside:empty { display: none; }
+@media (min-width: 1024px) {
+  .blog-grid {
+    display: grid; grid-template-columns: 21.25rem minmax(0, 1fr);
+    margin-inline: 1.5rem; border-inline: 1px solid var(--border); border-top: 0;
+  }
+  .blog-grid::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--border);
+    transform-origin: left center; transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .blog-dot {
+    display: block; position: absolute; top: 0; z-index: 1; width: 7px; height: 7px; border-radius: 50%;
+    background: color-mix(in oklab, var(--foreground) 22%, var(--background)); transform: translate(-50%, -50%);
+    transition: opacity .4s .6s;
+  }
+  .blog-dot-mid { left: 21.25rem; }
+  .blog-grid-aside { border-right: 1px solid var(--border); padding: 3rem 2.5rem; }
+  .blog-grid-aside:empty { display: block; }
+  .blog-grid-main { padding-inline: 3.5rem; }
+  .blog-grid.is-pending::before { transform: scaleX(0); }
+  .blog-grid.is-pending .blog-dot { opacity: 0; }
+  .blog-grid.is-in::before { transform: scaleX(1); }
+  .blog-grid.is-in .blog-dot { opacity: 1; }
+}
+
+.blog-filter {
+  display: flex; gap: .5rem; overflow-x: auto; padding: 1.25rem var(--portfolio-mobile-gutter);
+  border-bottom: 1px solid var(--border); scrollbar-width: none;
+}
+.blog-filter::-webkit-scrollbar { display: none; }
+.blog-filter-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding-inline: .75rem; white-space: nowrap;
+  border: 1px solid color-mix(in oklab, var(--foreground) 15%, transparent);
+  font: 400 .6875rem/1 var(--font-mono), monospace; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--muted-foreground); transition: color .2s, border-color .2s;
+}
+.blog-filter-link:hover { color: var(--foreground); }
+.blog-filter-link[aria-current] { color: var(--foreground); border-color: var(--foreground); }
+.blog-filter-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 1024px) {
+  .blog-filter { flex-direction: column; gap: .25rem; overflow: visible; padding: 0 0 0 2rem; border: 0; }
+  .blog-filter-link { min-height: 32px; padding: 0; border: 0; position: relative; }
+  .blog-filter-link[aria-current]::before {
+    content: ""; position: absolute; left: -1.125rem; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: var(--foreground);
+  }
+}
+
+.blog-rows { list-style: none; }
+.blog-row { border-bottom: 1px solid var(--border); }
+.blog-row:last-child { border-bottom: 0; }
+.blog-row-link {
+  display: grid; grid-template-columns: minmax(0, 1fr) 16px; column-gap: .875rem;
+  padding: 1.375rem var(--portfolio-mobile-gutter) 1.625rem;
+  transition: background-color .3s;
+}
+.blog-row-date { grid-column: 1; color: var(--muted-foreground); }
+.blog-row-link > div { grid-column: 1; }
+.blog-row-title { margin-top: .5rem; font: 400 1.875rem/.95 var(--font-display), sans-serif; text-transform: uppercase; transition: color .3s; }
+.blog-row-desc { margin-top: .5rem; max-width: 35rem; font: 400 .78rem/1.6 var(--font-mono), monospace; color: var(--muted-foreground); }
+.blog-row-arrow { grid-column: 2; grid-row: 1 / span 2; align-self: center; width: 16px; height: 16px; color: var(--muted-foreground); transition: transform .35s cubic-bezier(0.22, 1, 0.36, 1), color .3s; }
+.blog-row-link:hover { background: linear-gradient(90deg, color-mix(in oklab, var(--foreground) 2.5%, transparent), transparent); }
+.blog-row-link:hover .blog-row-title { color: #fff; }
+.blog-row-link:hover .blog-row-arrow, .blog-row-link:focus-visible .blog-row-arrow { color: var(--accent); transform: rotate(45deg); }
+.blog-row-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.blog-empty { padding: 2rem var(--portfolio-mobile-gutter); font: 400 .875rem/1.6 var(--font-mono), monospace; color: var(--muted-foreground); }
+@media (min-width: 768px) {
+  .blog-row-link { grid-template-columns: 8.75rem minmax(0, 1fr) 24px; column-gap: 1.75rem; padding: 2.125rem 1.5rem 2.375rem; }
+  .blog-row-date { padding-top: .5rem; }
+  .blog-row-link > div { grid-column: 2; }
+  .blog-row-title { margin-top: 0; font-size: 2.375rem; }
+  .blog-row-desc { margin-top: .625rem; font-size: .8125rem; }
+  .blog-row-arrow { grid-column: 3; grid-row: 1; align-self: start; width: 24px; height: 24px; margin-top: .375rem; }
+}
+@media (min-width: 1024px) {
+  /* A linha ocupa a coluna inteira (o hover vai de uma linha da grade à outra); o respiro fica dentro dela. */
+  .blog-grid:has(.blog-rows) .blog-grid-main { padding-inline: 0; }
+  .blog-row-link { padding-inline: 3.5rem; }
+}
+.blog-row.is-pending { transform: translateY(1.5rem); opacity: 0; }
+.blog-row.is-in { transform: none; opacity: 1; transition: transform .8s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 90ms), opacity .8s calc(var(--i, 0) * 90ms); }
+
+.blog-progress {
+  position: fixed; z-index: 70; left: 0; right: 0; top: 0; height: 1px; background: var(--foreground);
+  transform: scaleX(0); transform-origin: left center; pointer-events: none;
+}
+.blog-article-aside { display: flex; flex-direction: column; gap: 1.5rem; padding: 1.5rem var(--portfolio-mobile-gutter) 0; }
+.blog-meta > div { display: flex; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-top: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent); }
+.blog-meta dt { color: var(--muted-foreground); }
+.blog-meta dd { text-align: right; }
+.blog-toc { display: none; }
+.blog-toc ul { list-style: none; display: flex; flex-direction: column; gap: .875rem; }
+.blog-toc a { display: block; font: 400 .6875rem/1.5 var(--font-mono), monospace; letter-spacing: .18em; text-transform: uppercase; color: var(--muted-foreground); transition: color .3s; }
+.blog-toc a:hover, .blog-toc a[aria-current] { color: var(--foreground); }
+.blog-article { padding: 2rem var(--portfolio-mobile-gutter) 4rem; }
+.blog-article-title { font: 400 2.75rem/.95 var(--font-display), sans-serif; text-transform: uppercase; }
+.blog-article-lead { margin-top: 1.25rem; max-width: 60ch; font: 400 .9375rem/1.7 var(--font-mono), monospace; color: color-mix(in oklab, var(--foreground) 66%, transparent); }
+.blog-article-body { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+/* Texto na coluna inteira, no tamanho padrão do site (15px). */
+.blog-article-body [data-article-body] > p:first-child { color: var(--foreground); }
+.blog-article-body [data-article-body] > h2 { margin-top: 4rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+.blog-article-body [data-article-body] > * { transition: color .6s; }
+.blog-article-body [data-article-body] > .is-ahead { color: var(--muted-foreground); }
+.blog-article-body [data-article-body] > .is-ahead * { color: inherit; }
+@media (min-width: 768px) {
+  .blog-article { padding: 3rem 4.5rem 6rem; }
+  .blog-article-title { font-size: 4.25rem; }
+}
+@media (min-width: 1024px) {
+  .blog-grid:has(.blog-article) { min-height: 100svh; }
+  .blog-article-aside { position: sticky; top: 2rem; gap: 2rem; padding: 0; }
+  .blog-grid:has(.blog-article) .blog-grid-aside { padding-inline: 2.5rem; }
+  .blog-grid:has(.blog-article) .blog-grid-main { padding-inline: 0; }
+  .blog-toc { display: block; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blog-article-body [data-article-body] > .is-ahead { color: inherit; }
+}
+.blog-rows-home { border-top: 1px solid var(--border); }
+.blog-rows-home .blog-row-link { padding-inline: 0; }
+@media (min-width: 768px) {
+  .blog-rows-home { margin-inline: -1.5rem; }
+  .blog-rows-home .blog-row-link { padding-inline: 1.5rem; }
+}

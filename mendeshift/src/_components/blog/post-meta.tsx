@@ -10,6 +10,19 @@ export function formatPostDate(date: string, locale: Locale): string {
   }).format(new Date(`${date}T00:00:00Z`));
 }
 
+/** "11 nov 2026" — formato curto das listas do blog. */
+export function formatPostDateShort(date: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "pt" ? "pt-BR" : "en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
+    .format(new Date(`${date}T00:00:00Z`))
+    .replace(/ de /g, " ")
+    .replace(/\./g, "");
+}
+
 export function PostMeta({
   date,
   tags,
