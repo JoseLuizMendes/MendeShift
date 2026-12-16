@@ -11,7 +11,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `inline; filename="Jose-Luiz-Mendes-CV-${locale.toUpperCase()}.pdf"`,
-        "Cache-Control": "public, max-age=0, must-revalidate",
+        // no-store: o celular reabria a cópia salva do PDF; o cache que importa é o do servidor.
+        "Cache-Control": "no-store",
       },
     });
   } catch (error) {

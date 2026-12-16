@@ -91,7 +91,7 @@ edição no Docs ─▶ Drive (files.watch) ─▶ /api/cv/webhook ─▶ QStash
                ├─ editado há < 10 min → reagenda para o fim da janela
                └─ saiu do arquivo → Redis cv:<locale> = {current, previous} + revalidateTag
 /api/cv/<locale> ─▶ Data Cache (persiste entre deploys) ─▶ Drive export só após revalidar
-cron diário /api/cv/renew ─▶ canal novo do Drive (dura 1 dia) + checagem de recuperação
+schedule diário /api/cv/renew ─▶ canal novo do Drive (dura 1 dia) + checagem de recuperação
 ```
 
 - **Sem chave do Google:** Workload Identity Federation com o OIDC da Vercel (team issuer), pool
@@ -101,8 +101,8 @@ cron diário /api/cv/renew ─▶ canal novo do Drive (dura 1 dia) + checagem de
   mensagens do QStash por sessão de edição; 1 export do Drive no primeiro download seguinte.
 - **IDs fixos** (`src/lib/cv.ts`): editar o arquivo, nunca recriar (regra G14 do Life_Mode).
   Arquivo na lixeira dispara um e-mail de alerta pelo Resend.
-- **Primeiro uso:** depois do deploy, rode o cron `/api/cv/renew` uma vez em Vercel → Settings →
-  Cron Jobs → Run, para abrir os canais sem esperar o horário.
+- **Primeiro uso:** depois do deploy, rode o schedule `cv-renew` uma vez em Vercel → Schedules,
+  para abrir os canais sem esperar o horário.
 
 | Variável | Obrigatória | Descrição |
 | --- | --- | --- |
