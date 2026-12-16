@@ -6,11 +6,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ loc
   if (!isCvLocale(locale)) return new Response("Not found", { status: 404 });
 
   try {
-    const pdf = await getCvPdf(locale);
+    const { pdf, filename } = await getCvPdf(locale);
     return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="Jose-Luiz-Mendes-CV-${locale.toUpperCase()}.pdf"`,
+        "Content-Disposition": `inline; filename="${filename}"`,
         // no-store: o celular reabria a cópia salva do PDF; o cache que importa é o do servidor.
         "Cache-Control": "no-store",
       },

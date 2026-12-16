@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 
-import { isCvLocale, QUIET_MS, rotateVersions, secondsUntilQuiet } from "./cv";
+import { cvFilename, isCvLocale, QUIET_MS, rotateVersions, secondsUntilQuiet } from "./cv";
 
 describe("secondsUntilQuiet", () => {
   const edited = "2026-12-15T18:00:00.000Z";
@@ -35,4 +35,10 @@ it("accepts only configured locales", () => {
   expect(isCvLocale("pt")).toBe(true);
   expect(isCvLocale("es")).toBe(false);
   expect(isCvLocale("toString")).toBe(false);
+});
+
+describe("cvFilename", () => {
+  it("muda a cada versão", () => {
+    expect(cvFilename("pt", "2026-12-16T14:32:05.123Z")).toBe("Jose-Luiz-Mendes-CV-PT-20261216-1432.pdf");
+  });
 });
