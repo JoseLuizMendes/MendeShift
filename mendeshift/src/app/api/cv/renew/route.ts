@@ -1,11 +1,11 @@
 import { CV_FILES, scheduleCheck, watchCv, type CvLocale } from "@/lib/cv";
 
 /**
- * Cron diário (vercel.json). O canal do Drive para arquivos dura no máximo
+ * Schedule diário `cv-renew` (vercel.json). O canal do Drive para arquivos dura no máximo
  * 1 dia e não se renova sozinho. Abre um canal novo para cada CV (o antigo
  * expira sozinho; a sobreposição só gera avisos duplicados, descartados pelo
  * dedupe) e agenda uma checagem imediata, que recupera uma edição perdida
- * caso o cron tenha atrasado e deixado um intervalo sem canal.
+ * caso o schedule tenha atrasado e deixado um intervalo sem canal.
  *
  * Envs: CRON_SECRET (a Vercel envia no Authorization), CV_WEBHOOK_TOKEN.
  */

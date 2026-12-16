@@ -1,4 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/cv/renew", "schedule": "17 9 * * *" }]
+  "schedules": {
+    "cv-renew": { "schedule": "17 9 * * *", "path": "/api/cv/renew", "requestMethod": "GET" }
+  }
 }
