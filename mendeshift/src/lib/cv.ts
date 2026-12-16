@@ -110,7 +110,7 @@ export async function watchCv(locale: CvLocale, token: string): Promise<void> {
 
 // Base64 porque o Data Cache guarda JSON. Persiste entre deploys; só expira
 // por revalidateTag(cvTag(locale)), chamado quando uma versão nova é registrada.
-// version vai no nome do arquivo: o Android baixa o PDF e reabria o arquivo antigo de mesmo nome.
+// version vai na URL e no nome do arquivo: o Chrome do Android reabria a cópia antiga da mesma URL.
 const cachedPdf = Object.fromEntries(
   (Object.keys(CV_FILES) as CvLocale[]).map((locale) => [
     locale,
@@ -126,15 +126,14 @@ const cachedPdf = Object.fromEntries(
   ]),
 ) as Record<CvLocale, () => Promise<{ pdf: string; version: string }>>;
 
-export async function getCvPdf(locale: CvLocale): Promise<{ pdf: Buffer; filename: string }> {
+export async function getCvPdf(locale: CvLocale): Promise<{ pdf: Buffer; stamp: string }> {
   const { pdf, version } = await cachedPdf[locale]();
-  return { pdf: Buffer.from(pdf, "base64"), filename: cvFilename(locale, version) };
+  return { pdf: Buffer.from(pdf, "base64"), stamp: cvStamp(version) };
 }
 
-/** Jose-Luiz-Mendes-CV-PT-20261216-1432.pdf (UTC), um nome por versão. */
-export function cvFilename(locale: CvLocale, modifiedTime: string): string {
-  const stamp = modifiedTime.slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-  return `Jose-Luiz-Mendes-CV-${locale.toUpperCase()}-${stamp}.pdf`;
+/** "20261216-1432" (UTC): identifica a versão na URL e no nome do arquivo. */
+export function cvStamp(modifiedTime: string): string {
+  return modifiedTime.slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
 }
 
 // --- Checagem -----------------------------------------------------------
