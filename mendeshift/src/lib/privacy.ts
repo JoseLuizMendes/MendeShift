@@ -32,7 +32,7 @@ const pt: PrivacyContent = {
   title: "Política de Privacidade",
   lead: "Quais dados este site coleta, para que servem, com quem são compartilhados e como você pede acesso ou exclusão.",
   updatedLabel: "Última atualização",
-  updatedAt: "13 de novembro de 2026",
+  updatedAt: "17 de dezembro de 2026",
   blocks: [
     {
       heading: "Quem é o responsável",
@@ -74,7 +74,7 @@ const pt: PrivacyContent = {
       items: [
         "Vercel: hospedagem do site e métricas agregadas.",
         "Resend: envio do briefing por e-mail ao estúdio.",
-        "Google (API Gemini): geração das respostas do assistente virtual. As mensagens do chat são enviadas ao Google para esse processamento, então não inclua dados sensíveis na conversa.",
+        "Google (API Gemini): geração das respostas do assistente virtual. As mensagens do chat são enviadas ao Google para esse processamento, então não inclua dados sensíveis na conversa. No plano gratuito da API, o Google pode usar essas mensagens para melhorar os produtos dele.",
         "Upstash: controle de limite de envios por endereço IP.",
         "Ferramentas de automação e de gestão de contatos usadas pelo estúdio para organizar os pedidos recebidos.",
       ],
@@ -106,7 +106,7 @@ const en: PrivacyContent = {
   title: "Privacy Policy",
   lead: "What data this site collects, what it is used for, who it is shared with and how to request access or deletion.",
   updatedLabel: "Last updated",
-  updatedAt: "November 13, 2026",
+  updatedAt: "December 17, 2026",
   blocks: [
     {
       heading: "Who is responsible",
@@ -148,7 +148,7 @@ const en: PrivacyContent = {
       items: [
         "Vercel: site hosting and aggregate metrics.",
         "Resend: delivery of the briefing by email to the studio.",
-        "Google (Gemini API): generation of the virtual assistant's replies. Chat messages are sent to Google for this processing, so do not include sensitive data in the conversation.",
+        "Google (Gemini API): generation of the virtual assistant's replies. Chat messages are sent to Google for this processing, so do not include sensitive data in the conversation. On the API's free tier, Google may use these messages to improve its products.",
         "Upstash: rate limiting by IP address.",
         "Automation and contact-management tools the studio uses to organize incoming requests.",
       ],
