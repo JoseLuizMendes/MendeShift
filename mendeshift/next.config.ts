@@ -81,11 +81,6 @@ const nextConfig: NextConfig = {
     qualities: [75, 90],
   },
 
-  // O /api/chat lê os posts do disco em runtime (contexto do assistente).
-  outputFileTracingIncludes: {
-    "/api/chat": ["./content/blog/**/*"],
-  },
-
   // Não expõe a stack (remove o header X-Powered-By).
   poweredByHeader: false,
 
