@@ -481,7 +481,7 @@
     ],
     "assistant_details": "Abrir assistente e perguntas rápidas",
     "assistant_close": "Fechar assistente",
-    "ai_notice": "As respostas são geradas por IA (Google Gemini). Não envie dados sensíveis."
+    "ai_notice": "As respostas são geradas por IA (Google Gemini). O Google pode usar as mensagens para melhorar seus serviços. Não envie dados sensíveis."
   },
   "colophon": {
     "eyebrow": "07 / Marca",
