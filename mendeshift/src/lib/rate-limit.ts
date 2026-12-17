@@ -68,8 +68,14 @@ export const MAX_ASSISTANT_CHARS = 8000;
  */
 export const MAX_REQUEST_MESSAGES = 40;
 
-/** Quantas mensagens do histórico são enviadas ao Gemini por turno. */
-export const MAX_HISTORY_MESSAGES = 10;
+/**
+ * Quantas mensagens do histórico são enviadas ao Gemini por turno. O histórico
+ * é reenviado em toda pergunta, então é o gasto de tokens que mais cresce.
+ */
+export const MAX_HISTORY_MESSAGES = 4;
+
+/** Teto da resposta do Gemini. Token de saída custa 4× o de entrada. */
+export const MAX_OUTPUT_TOKENS = 400;
 
 /**
  * Consulta o limiter sem deixar uma falha do Redis (banco fora do ar, token

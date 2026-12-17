@@ -3,9 +3,9 @@ import { z } from "zod";
 
 import { extractChatLead, notifyChatLead } from "@/lib/chat-lead";
 import { CHAT_SYSTEM_PROMPT } from "@/lib/chat-prompt";
-import { getSiteContext } from "@/lib/site-context";
 import {
   MAX_HISTORY_MESSAGES,
+  MAX_OUTPUT_TOKENS,
   MAX_ASSISTANT_CHARS,
   MAX_INPUT_CHARS,
   MAX_REQUEST_MESSAGES,
@@ -27,7 +27,7 @@ const chatRequestSchema = z.object({
         .object({
           role: z.enum(["user", "assistant"]),
           // Respostas do assistente podem passar do teto do usuário
-          // (maxOutputTokens: 1000), então têm um limite próprio, mais folgado.
+          // (MAX_OUTPUT_TOKENS), então têm um limite próprio, mais folgado.
           content: z.string().trim().min(1).max(MAX_ASSISTANT_CHARS),
         })
         .refine(
@@ -133,9 +133,9 @@ export async function POST(request: Request) {
       parts: [{ text: msg.content }]
     }));
 
-    // Persona (src/lib/chat-prompt.ts) + conteúdo do site com links (F5)
+    // Persona e posicionamento do estúdio — mantidos em src/lib/chat-prompt.ts
     const systemInstruction = {
-      parts: [{ text: `${CHAT_SYSTEM_PROMPT}\n\n${await getSiteContext()}` }],
+      parts: [{ text: CHAT_SYSTEM_PROMPT }],
     };
 
     const makeRequest = async (model: string) => {
@@ -154,7 +154,7 @@ export async function POST(request: Request) {
             systemInstruction,
             generationConfig: {
               temperature: 0.7,
-              maxOutputTokens: 1000,
+              maxOutputTokens: MAX_OUTPUT_TOKENS,
             },
           }),
         }
