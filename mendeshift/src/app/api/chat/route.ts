@@ -3,7 +3,6 @@ import { z } from "zod";
 
 import { extractChatLead, notifyChatLead } from "@/lib/chat-lead";
 import { CHAT_SYSTEM_PROMPT } from "@/lib/chat-prompt";
-import { getSiteContext } from "@/lib/site-context";
 import {
   MAX_HISTORY_MESSAGES,
   MAX_ASSISTANT_CHARS,
@@ -133,9 +132,9 @@ export async function POST(request: Request) {
       parts: [{ text: msg.content }]
     }));
 
-    // Persona (src/lib/chat-prompt.ts) + conteúdo do site com links (F5)
+    // Persona e posicionamento do estúdio — mantidos em src/lib/chat-prompt.ts
     const systemInstruction = {
-      parts: [{ text: `${CHAT_SYSTEM_PROMPT}\n\n${await getSiteContext()}` }],
+      parts: [{ text: CHAT_SYSTEM_PROMPT }],
     };
 
     const makeRequest = async (model: string) => {
