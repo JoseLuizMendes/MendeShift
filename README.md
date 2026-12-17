@@ -2,9 +2,20 @@
 
 <p align="center"><img src="assets/art-mendeshift.jpg" width="100%" alt="MendeShift com a galeria AI Exploration no desktop e a página inicial no celular"/></p>
 
-Portfólio e estúdio digital de José Luiz Mendes. O site reúne estudos de caso, artigos técnicos e experimentos de imagem e interação no navegador.
+Site do MendeShift, o estúdio digital de José Luiz Mendes, engenheiro de software em Vitória, ES. Reúne os serviços do estúdio, estudos de caso, artigos técnicos e experimentos de imagem no navegador, em português e inglês.
 
-[Ver o MendeShift em produção](https://mende-shift.vercel.app/)
+**[mende-shift.vercel.app](https://mende-shift.vercel.app/)** · [Cases](https://mende-shift.vercel.app/projetos) · [Blog](https://mende-shift.vercel.app/blog) · [AI Exploration](https://mende-shift.vercel.app/ai-exploration) · [Trajetória](https://mende-shift.vercel.app/experience)
+
+## O que tem no site
+
+- **Cases** com o contexto de cada projeto, as decisões de engenharia e composições das interfaces reais.
+- **Trajetória** do fundador, com textos e títulos que entram conforme a rolagem (GSAP SplitText e ScrollTrigger).
+- **Blog bilíngue** em MDX versionado no repositório, editável pelo painel Keystatic em `/keystatic`, com RSS, tags, imagem de compartilhamento por post e rascunho em inglês gerado automaticamente a partir do post em português.
+- **AI Exploration**, galeria com cinco estudos visuais e o prompt de cada imagem para copiar.
+- **Assistente de contato** com Gemini, limite por IP e teto diário, que registra o pedido de retorno (lead) quando o visitante deixa nome e contato.
+- **Briefing** com validação no servidor, honeypot, limite por IP e WhatsApp de reserva se a API cair.
+- **Currículo sempre atual:** o link CV entrega o PDF exportado do Google Docs, atualizado alguns minutos depois de cada edição, sem chave de serviço do Google guardada no projeto.
+- **`/llms.txt`** gerado no build com serviços, cases, artigos e FAQ, para assistentes de IA citarem o site.
 
 ## Stack
 
@@ -12,35 +23,38 @@ Portfólio e estúdio digital de José Luiz Mendes. O site reúne estudos de cas
 | --- | --- |
 | Framework | Next.js 16 (App Router) · React 19 · TypeScript |
 | Estilo | Tailwind CSS 4 |
-| Animação | GSAP + Lenis · shaders WebGL |
-| i18n | next-intl (PT/EN) |
-| Formulários | React Hook Form + Zod |
-| E-mail / leads | Resend |
-| Rate limiting | Upstash Redis |
-| Observabilidade | Vercel Analytics + Speed Insights |
-| Deploy | Vercel · build Docker multi-stage |
+| Animação | GSAP · Lenis · shaders WebGL |
+| Idiomas | next-intl (pt e en) |
+| Conteúdo | MDX · Keystatic · next-mdx-remote · rehype-pretty-code |
+| Formulários | React Hook Form · Zod |
+| E-mail | Resend |
+| Fila e cache | Upstash Redis · Upstash QStash |
+| IA | Google Gemini |
+| Medição | Vercel Analytics · Speed Insights |
+| Testes | Vitest |
+| Deploy | Vercel |
 
-## O que tem
+## Engenharia
 
-- **Cases** com composições editoriais de interfaces reais, contexto de projeto e decisões de engenharia. [Abrir Cases](https://mende-shift.vercel.app/projetos)
-- **AI Exploration** com cinco estudos visuais gerados no ImageGen, imagens WebP responsivas, granulação aplicada na galeria e prompts disponíveis para copiar. [Abrir AI Exploration](https://mende-shift.vercel.app/ai-exploration)
-- **O Estúdio e Processo** com retrato interativo em WebGL e um quebra-cabeça 3D cuja montagem acompanha a rolagem.
-- **Blog bilíngue** com artigos em MDX versionados no repositório. [Abrir o blog](https://mende-shift.vercel.app/blog)
-- **Chatbot de contato** com visual de terminal, Gemini, rate limit por IP, teto diário global e captação de leads pela conversa.
-- **Formulário de briefing** com honeypot anti-spam, rate limit próprio e fallback por WhatsApp se a API cair.
+- **Dados com teste:** a camada do blog (`src/lib/blog.ts`) separa as funções puras da leitura de disco, e post com frontmatter inválido quebra o build, não a produção.
+- **Segurança:** CSP própria para o site e outra para o painel, chaves só no servidor, rate limit com Upstash, validação com Zod no chat e no briefing, e token ou assinatura do QStash nas rotas do currículo.
+- **Desempenho:** imagens AVIF/WebP com `srcset`, highlight de código no build (zero JS no cliente) e dicas de compilação do V8 nos chunks de abertura.
+- **Custo:** o assistente manda ao Gemini só as instruções, as últimas 4 mensagens e um teto de 400 tokens por resposta. Um teste trava esses limites.
 
-## Rodando
+## Rodando localmente
 
-Requer **pnpm**. O app fica em `mendeshift/`.
+Requer Node.js e pnpm. O app fica em `mendeshift/`.
 
 ```bash
 cd mendeshift
 pnpm install
-pnpm dev
+pnpm dev        # http://localhost:3000
+pnpm test       # Vitest
+pnpm build
 ```
 
-Consulte o [README do app](mendeshift/README.md) para configurar Gemini, Resend e Upstash e localizar os arquivos de cada recurso.
+Sem variáveis de ambiente o site abre normalmente; chat, briefing e currículo precisam das chaves descritas no [README do app](mendeshift/README.md).
 
 ## Licença
 
-MIT.
+[MIT](LICENSE).
