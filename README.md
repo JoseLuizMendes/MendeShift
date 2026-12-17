@@ -1,6 +1,6 @@
 # MendeShift
 
-<p align="center"><img src="assets/art-mendeshift.jpg" width="100%" alt="MendeShift com a página inicial no computador e a trajetória no celular"/></p>
+<p align="center"><img src="assets/art-mendeshift.jpg" width="100%" alt="MendeShift com a trajetória no computador e a página inicial no celular"/></p>
 
 Site do MendeShift, o estúdio digital de José Luiz Mendes, engenheiro de software em Vitória, ES. Reúne os serviços do estúdio, estudos de caso, artigos técnicos e experimentos de imagem no navegador, em português e inglês.
 
