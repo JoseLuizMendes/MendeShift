@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 
+import { localeHref } from "@/lib/navigation";
 import { prefersReducedMotion, afterLoadIdle } from "@/lib/motion";
 import type { TunnelProject } from "./work-tunnel";
 
@@ -20,52 +22,29 @@ const WorkTunnel = dynamic(() => import("./work-tunnel").then((m) => m.WorkTunne
 });
 
 /**
- * Duas formas de ver os cases: a lista atual (padrão, intocada) e o túnel.
- * O controle só aparece com WebGL e sem prefers-reduced-motion; a linha do
- * controle tem altura fixa desde o servidor para não haver salto de layout.
+ * Os cases aparecem pelo túnel (decisão do Zeca, 2026-12-18). A lista
+ * (children) fica só de reserva para quem não tem WebGL ou pediu menos
+ * movimento. Enquanto o teste não roda, o espaço do túnel já está reservado
+ * e os links vão no HTML do servidor (leitor de tela, busca, sem JS).
  */
 export function WorkViews({
   children,
   projects,
   locale,
-  labels,
+  hint,
+  heading,
 }: {
   children: React.ReactNode;
   projects: TunnelProject[];
   locale: string;
-  labels: { list: string; tunnel: string; hint: string; group: string };
+  hint: string;
+  /** Título da seção para leitor de tela; na reserva, a lista traz o dela. */
+  heading: { as: "h1" | "h2"; text: string };
 }) {
-  const [supported, setSupported] = useState(false);
-  const [mode, setMode] = useState<"list" | "tunnel">("list");
-  const barRef = useRef<HTMLDivElement>(null);
-  const preloaded = useRef(false);
+  const [supported, setSupported] = useState<boolean | null>(null);
+  const fail = useCallback(() => setSupported(false), []);
 
-  // Pré-carrega o chunk do túnel e o atlas das capas antes do clique: quando a
-  // seção chega perto da tela, ou no primeiro hover/foco no controle. Assim o
-  // túnel abre pronto, sem aparecer vazio e "pipocar" depois.
-  const preload = () => {
-    if (preloaded.current || !supported) return;
-    preloaded.current = true;
-    void import("./work-tunnel").then((m) => m.preloadTunnel(projects)).catch(() => {
-      preloaded.current = false;
-    });
-  };
-
-  useEffect(() => {
-    const bar = barRef.current;
-    if (!bar || !supported) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
-      io.disconnect();
-      const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 200));
-      idle(() => preload());
-    }, { rootMargin: "600px 0px" });
-    io.observe(bar);
-    return () => io.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- preload é estável na prática (ref)
-  }, [supported]);
-
-  // Criar um contexto WebGL custa ~40 ms; o controle fica abaixo do hero, então testa depois do load.
+  // Criar um contexto WebGL custa ~40 ms: testa depois do load.
   useEffect(
     () =>
       afterLoadIdle(() => {
@@ -77,24 +56,27 @@ export function WorkViews({
 
   useEffect(() => {
     requestAnimationFrame(() => ScrollTrigger.refresh());
-  }, [mode]);
+  }, [supported]);
 
+  if (supported === false) return children;
+  const Heading = heading.as;
   return (
     <>
-      <div ref={barRef} className="portfolio-frame work-views-bar" onPointerEnter={preload} onFocus={preload}>
-        <div role="group" aria-label={labels.group} className="work-views-toggle portfolio-mono" data-ready={supported ? "" : undefined}>
-          <button type="button" aria-pressed={mode === "list"} onClick={() => setMode("list")} disabled={!supported}>
-            {labels.list}
-          </button>
-          <button type="button" aria-pressed={mode === "tunnel"} onClick={() => setMode("tunnel")} disabled={!supported}>
-            {labels.tunnel}
-          </button>
-        </div>
-      </div>
-      {mode === "tunnel" && supported ? (
-        <WorkTunnel projects={projects} locale={locale} hint={labels.hint} />
+      <Heading className="sr-only">{heading.text}</Heading>
+      {supported ? (
+        <WorkTunnel projects={projects} locale={locale} hint={hint} onFail={fail} />
       ) : (
-        children
+        <div className="work-tunnel">
+          <div className="work-tunnel-sticky">
+            <ul className="sr-only">
+              {projects.map((p) => (
+                <li key={p.slug}>
+                  <Link href={localeHref(`/projetos/${p.slug}`, locale)}>{p.title} — {p.category}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
       )}
     </>
   );
