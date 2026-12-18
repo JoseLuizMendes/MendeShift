@@ -13,7 +13,7 @@ import { cidadeGeometry, decodeCidade, toLatLon, viewProjection, type Orbita } f
  * Só é montada no slide ativo, por import dinâmico (O2); o pôster cobre carga, falha e movimento reduzido.
  */
 
-export type CidadeLabels = { sector: string; time: string; coords: string; fps: string; credit: string; aria: string };
+export type CidadeLabels = { sector: string; time: string; coords: string; fps: string; aria: string };
 
 // Último ponto do passeio = enquadramento do pôster (public/portfolio/lab/cariacica.webp).
 export const FINAL: Orbita = { tx: 60, ty: 40, az: 205, el: 36, dist: 1500 };
@@ -160,7 +160,11 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         <div><dt>{labels.coords}</dt><dd ref={(n) => { hud.current.coords = n; }} /></div>
         <div><dt>{labels.fps}</dt><dd ref={(n) => { hud.current.fps = n; }}>—</dd></div>
       </dl>
-      <a className="cidade-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">{labels.credit}</a>
+      {/* Atribuição exigida pelas fontes (ODbL e CC BY 4.0), lista em docs.overturemaps.org/attribution (2026-12-18). */}
+      <p className="cidade-credit">
+        © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
+        {" · "}<a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noreferrer">Overture Maps</a> (Google Open Buildings, Microsoft)
+      </p>
     </div>
   );
 }
@@ -172,6 +176,7 @@ const CSS = `
 .cidade-hud{position:absolute;right:var(--pad,16px);top:50%;transform:translateY(-50%);margin:0;display:grid;gap:10px;
   font:500 10px/1.3 var(--font-mono),monospace;letter-spacing:.12em;text-transform:uppercase;color:#f3f3f3;font-variant-numeric:tabular-nums;pointer-events:none}
 .cidade-hud dt{opacity:.5}.cidade-hud dd{margin:0}
-.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);font:500 10px/1 var(--font-mono),monospace;color:#f3f3f3;opacity:.6;pointer-events:auto;text-decoration:none}
+.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);margin:0;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
+.cidade-credit a{color:inherit;text-decoration:none;pointer-events:auto}
 @media (max-width:720px){.cidade-hud{top:auto;bottom:96px;transform:none}.cidade-credit{bottom:72px}}
 `;
