@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encode, extract, parseOsm } from "../../scripts/cidade-osm.mjs";
+import { encode, extract, overtureBuildings, parseOsm } from "../../scripts/cidade-osm.mjs";
 import { cidadeGeometry, decodeCidade, toLatLon, viewProjection } from "./cidade";
 
 const BOX: [number, number, number, number] = [-40.4, -20.35, -40.38, -20.33];
@@ -21,6 +21,19 @@ describe("cidade (OSM → binário → geometria)", () => {
     expect(city.buildings[0].h).toBe(12);
     // O nó 7 está fora: a rua vira um trecho (5-6); o 8 sozinho não forma trecho. Calçada fica de fora.
     expect(city.roads).toEqual([{ c: 0, pts: [[-40.395, -20.345], [-40.385, -20.345]] }]);
+  });
+
+  it("prédios do Overture substituem os do OSM; fora da caixa ficam de fora", () => {
+    const ring = (lon: number, lat: number) => [[lon, lat], [lon + 0.0002, lat], [lon + 0.0002, lat + 0.0002], [lon, lat]];
+    const predios = overtureBuildings({ features: [
+      { geometry: { type: "Polygon", coordinates: [ring(-40.39, -20.34)] }, properties: { num_floors: 2 } },
+      { geometry: { type: "MultiPolygon", coordinates: [[ring(-40.385, -20.335)], [ring(-40.5, -20.34)]] }, properties: { class: "apartments" } },
+    ] });
+    expect(predios.map((b: { h: number }) => b.h)).toEqual([6, 15, 15]);
+    const c = extract(parseOsm(XML), BOX, predios);
+    expect(c.buildings).toHaveLength(2);
+    expect(c.buildings.every((b) => b.h !== 12)).toBe(true); // o prédio do OSM (4 andares) não entra
+    expect(c.roads).toHaveLength(1);
   });
 
   it("ida e volta pelo binário com erro de quantização < 1 m", () => {
