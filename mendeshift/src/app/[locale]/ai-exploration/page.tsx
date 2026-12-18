@@ -44,6 +44,7 @@ export default async function AiExplorationPage({ params }: Props) {
     { id: "cariacica", title: t("lab_city"), alt: t("lab_city_alt"), src: "/portfolio/lab/cariacica.webp", ratio: 16 / 9,
       cidade: { src: "/cidade/cariacica-campo-grande.bin", labels: {
         sector: t("lab_city_sector"), time: t("lab_city_time"), coords: t("lab_city_coords"), fps: "FPS",
+        sim: t("lab_city_sim"), vehicles: t("lab_city_vehicles"), people: t("lab_city_people"),
         aria: t("lab_city_alt") } } },
   ];
 
