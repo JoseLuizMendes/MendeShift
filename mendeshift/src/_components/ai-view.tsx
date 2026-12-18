@@ -93,9 +93,9 @@ function highlight(line: string) {
 
 export function AiView() {
   const pathname = usePathname();
-  // A sala da AI Exploration ocupa a tela e tem os próprios controles embaixo.
+  // As salas da AI Exploration (/ai-exploration/<pasta>) ocupam a tela e tem os próprios controles embaixo.
   // Páginas de fechar negócio (servicos, contato): sem o controle por cima do formulário.
-  const hidden = /\/(ai-exploration|servicos|contato)$/.test(pathname ?? "");
+  const hidden = /\/(ai-exploration\/[^/]+|servicos|contato)$/.test(pathname ?? "");
   const [view, setView] = useState<"pessoa" | "ia">("pessoa");
   const [md, setMd] = useState("");
   const [copied, setCopied] = useState<"" | "md" | "agente">("");
