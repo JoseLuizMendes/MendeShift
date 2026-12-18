@@ -33,6 +33,7 @@ type Marco = { name: string; osm: string; lat: number; lon: number };
 
 /** Marcos na ordem do passeio: nome e ponto do OpenStreetMap (recorte baixado em 2026-12-18). */
 export const MARCOS: Marco[] = [
+  { name: "Terminal de Campo Grande", osm: "way/92736142", lat: -20.346051, lon: -40.396677 },
   { name: "Hospital São Francisco", osm: "way/366601657", lat: -20.339843, lon: -40.390022 },
   { name: "Praça Getúlio Vargas", osm: "way/471649376", lat: -20.341214, lon: -40.388281 },
   { name: "Santuário Bom Pastor", osm: "node/2135506684", lat: -20.3435379, lon: -40.3902404 },
@@ -883,8 +884,9 @@ const CSS = `
 .h-pg{position:absolute;left:0;right:0;bottom:-12px;height:1px;background:rgb(243 243 243 / .18)}
 .h-pg i{position:absolute;inset:0;background:#ff4d4f;transform-origin:0 0;transform:scaleX(0)}
 .h-pg span{position:absolute;right:0;top:3px;font-size:9px;color:rgb(243 243 243 / .6)}
-.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);margin:0;padding:1px 4px;background:#0b0c0f;width:fit-content;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
+/* Abaixo da barra de progresso da volta, sem cobri-la. */
+.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 18px);margin:0;padding:1px 4px;background:#0b0c0f;width:fit-content;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
 .cidade-credit a{color:inherit;text-decoration:none;pointer-events:auto}
-@media (max-width:720px){.cidade-hud{inset:calc(var(--pad,16px) + 96px) var(--pad,16px) 132px}.h-bl,.h-br,.h-tr>span,.h-top,.h-pg span{display:none}
+@media (max-width:720px){.cidade-credit{bottom:calc(var(--pad,16px) + 28px)}.cidade-hud{inset:calc(var(--pad,16px) + 96px) var(--pad,16px) 132px}.h-bl,.h-br,.h-tr>span,.h-top,.h-pg span{display:none}
   .h-cap{max-width:100%;overflow:hidden;text-overflow:ellipsis}.cidade-credit{bottom:72px}.cidade-tag{left:16px;top:34%}}
 `;
