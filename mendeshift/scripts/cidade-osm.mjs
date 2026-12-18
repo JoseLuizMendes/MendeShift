@@ -1,10 +1,15 @@
 /**
- * Gera o arquivo binário da cena 3D de Cariacica (sala AI Exploration) a partir do OpenStreetMap.
- * Dados © OpenStreetMap contributors, licença ODbL (o crédito aparece na cena).
+ * Gera o arquivo binário da cena 3D de Cariacica (sala AI Exploration).
+ * Ruas: OpenStreetMap. Prédios: Overture Maps (OSM + Google Open Buildings + Microsoft ML Buildings),
+ * porque o OSM tem só ~230 prédios mapeados em Campo Grande e o Overture tem ~4.500.
+ * Licença ODbL; o crédito das fontes aparece na cena.
  *
  * Roda à mão, fora do build:
- *   node scripts/cidade-osm.mjs              # baixa pela Overpass
- *   node scripts/cidade-osm.mjs recorte.osm  # lê um XML do OSM já baixado (Overpass ou API /map)
+ *   node scripts/cidade-osm.mjs                          # ruas e prédios do OSM pela Overpass
+ *   node scripts/cidade-osm.mjs recorte.osm              # lê um XML do OSM já baixado (Overpass ou API /map)
+ *   node scripts/cidade-osm.mjs recorte.osm predios.geojson  # prédios do Overture no lugar dos do OSM
+ * Os prédios do Overture saem da CLI oficial (pip install overturemaps):
+ *   overturemaps download --bbox=-40.3953431,-20.3466078,-40.3772095,-20.336509 -f geojson --type=building -o predios.geojson
  *
  * Formato (little-endian), lido por src/lib/cidade.ts:
  *   4 × float64 da caixa (oeste, sul, leste, norte), uint32 nº de prédios, uint32 nº de ruas;
@@ -52,18 +57,30 @@ export function parseOsm(xml) {
   return { nodes, ways };
 }
 
-/** Prédios (só vias fechadas; multipolígono fica de fora) e ruas recortados na caixa. */
-export function extract({ nodes, ways }, [w, s, e, n] = BBOX) {
+/** Prédios do GeoJSON do Overture: anel externo de cada polígono, altura pelo mesmo critério do OSM. */
+export function overtureBuildings(geojson) {
+  return geojson.features.flatMap(({ geometry, properties: p }) => {
+    const polys = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : [];
+    const tags = { height: p.height, "building:levels": p.num_floors, building: p.class };
+    return polys.map((rings) => ({ h: buildingHeight(tags), pts: rings[0].slice(0, -1) }));
+  });
+}
+
+/**
+ * Prédios (só vias fechadas; multipolígono fica de fora) e ruas recortados na caixa.
+ * Com `predios` (do Overture), os prédios do OSM são ignorados: o Overture já os inclui.
+ */
+export function extract({ nodes, ways }, [w, s, e, n] = BBOX, predios = null) {
   const inside = ([lon, lat]) => lon >= w && lon <= e && lat >= s && lat <= n;
-  const buildings = [];
+  const center = (ring) => [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
+  const buildings = (predios ?? []).filter((b) => b.pts.length > 2 && inside(center(b.pts)));
   const roads = [];
   for (const way of ways) {
     const pts = way.refs.map((r) => nodes.get(r));
     if (pts.some((p) => !p)) continue;
     if (way.tags.building && way.refs.length > 3 && way.refs[0] === way.refs.at(-1)) {
       const ring = pts.slice(0, -1);
-      const c = [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
-      if (inside(c)) buildings.push({ h: buildingHeight(way.tags), pts: ring });
+      if (!predios && inside(center(ring))) buildings.push({ h: buildingHeight(way.tags), pts: ring });
     } else if (roadClass(way.tags.highway) !== undefined) {
       // Pedaços contínuos dentro da caixa; o trecho que sai dela é cortado.
       let run = [];
@@ -110,8 +127,10 @@ async function download([w, s, e, n]) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const xml = process.argv[2] ? readFileSync(process.argv[2], "utf8") : await download(BBOX);
-  const city = extract(parseOsm(xml));
+  const [osm, geojson] = process.argv.slice(2);
+  const xml = osm ? readFileSync(osm, "utf8") : await download(BBOX);
+  const predios = geojson ? overtureBuildings(JSON.parse(readFileSync(geojson, "utf8"))) : null;
+  const city = extract(parseOsm(xml), BBOX, predios);
   const bin = encode(city);
   mkdirSync("public/cidade", { recursive: true });
   writeFileSync(OUT, bin);
