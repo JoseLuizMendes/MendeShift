@@ -45,6 +45,7 @@ export default async function AiExplorationPage({ params }: Props) {
       cidade: { src: "/cidade/cariacica-campo-grande.bin", labels: {
         sector: t("lab_city_sector"), time: t("lab_city_time"), coords: t("lab_city_coords"), fps: "FPS",
         sim: t("lab_city_sim"), vehicles: t("lab_city_vehicles"), people: t("lab_city_people"),
+        view: t("lab_city_view"), aerial: t("lab_city_aerial"), photo: t("lab_city_photo"),
         aria: t("lab_city_alt") } } },
   ];
 
