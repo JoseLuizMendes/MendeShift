@@ -44,7 +44,7 @@ export default async function AiExplorationPage({ params }: Props) {
     { id: "cariacica", title: t("lab_city"), alt: t("lab_city_alt"), src: "/portfolio/lab/cariacica.webp", ratio: 16 / 9,
       cidade: { src: "/cidade/cariacica-campo-grande.bin", labels: {
         sector: t("lab_city_sector"), time: t("lab_city_time"), coords: t("lab_city_coords"), fps: "FPS",
-        credit: "© OpenStreetMap contributors", aria: t("lab_city_alt") } } },
+        aria: t("lab_city_alt") } } },
   ];
 
   return (
