@@ -598,7 +598,13 @@
     "lab_open_home": "Ver na abertura",
     "lab_open_studio": "Ver a troca de roupa em O Estúdio",
     "lab_wardrobe": "Dev e empresário",
-    "lab_wardrobe_note": "Duas imagens alinhadas compartilham o mesmo enquadramento. No desktop, o cursor desenha uma máscara com rastro sobre a roupa e mantém o rosto na imagem-base."
+    "lab_wardrobe_note": "Duas imagens alinhadas compartilham o mesmo enquadramento. No desktop, o cursor desenha uma máscara com rastro sobre a roupa e mantém o rosto na imagem-base.",
+    "lab_city": "Cariacica, ES",
+    "lab_city_nav": "Cidade 3D",
+    "lab_city_alt": "Mapa 3D em linhas do bairro Campo Grande, em Cariacica: prédios em contorno claro e ruas com brilho, com dados do OpenStreetMap.",
+    "lab_city_sector": "Setor",
+    "lab_city_time": "Hora",
+    "lab_city_coords": "Coordenadas"
   },
   "studio_editorial": {
     "eyebrow": "01 / O Estúdio",
