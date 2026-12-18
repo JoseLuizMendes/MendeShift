@@ -604,11 +604,10 @@
     "lab_city_alt": "Cidade 3D do bairro Campo Grande, em Cariacica, com dados do OpenStreetMap e do Overture Maps: prédios com fachada e contorno claro, ruas de asfalto com calçada e faixas, veículos e pessoas simulados e os marcos do bairro com nome; uma vez por volta, a Av. Expedito Garcia aparece de dia por 2 segundos numa ilustração gerada por IA.",
     "lab_city_sector": "Setor",
     "lab_city_time": "Hora",
-    "lab_city_coords": "Coordenadas",
     "lab_city_sim": "Simulação",
     "lab_city_vehicles": "veículos",
     "lab_city_people": "pessoas",
-    "lab_city_view": "Vista",
+    "lab_city_landmarks": "Marcos",
     "lab_city_aerial": "Aérea",
     "lab_city_illus": "Ilustração gerada por IA"
   },
