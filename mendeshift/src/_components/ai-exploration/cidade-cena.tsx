@@ -238,8 +238,11 @@ const CSS = `
 .cidade-canvas[data-ready]{opacity:1}
 .cidade-hud{position:absolute;right:var(--pad,16px);top:50%;transform:translateY(-50%);margin:0;display:grid;gap:10px;
   font:500 10px/1.3 var(--font-mono),monospace;letter-spacing:.12em;text-transform:uppercase;color:#f3f3f3;font-variant-numeric:tabular-nums;pointer-events:none}
-.cidade-hud dt{opacity:.5}.cidade-hud dd{margin:0}
-.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);margin:0;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
+.cidade-hud div{display:grid;justify-items:start}
+/* Contraste por fundo sólido no near-black do site, sem blur nem transparência (DNA §2; Playbook WebGL M5). */
+.cidade-hud dt,.cidade-hud dd{margin:0;padding:1px 4px;background:#0b0c0f}
+.cidade-hud dt{color:rgb(243 243 243 / .55)}
+.cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);margin:0;padding:1px 4px;background:#0b0c0f;width:fit-content;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
 .cidade-credit a{color:inherit;text-decoration:none;pointer-events:auto}
-@media (max-width:720px){.cidade-hud{top:auto;bottom:96px;transform:none}.cidade-credit{bottom:72px}}
+@media (max-width:720px){.cidade-hud{top:auto;bottom:132px;transform:none;gap:6px}.cidade-credit{bottom:72px}}
 `;
