@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encode, extract, overtureBuildings, parseOsm } from "../../scripts/cidade-osm.mjs";
 import {
   agentPose, agentVertices, cidadeGeometry, decodeCidade, earcut, modelCapacity, modelVertices, nearestOnNet, project, rede, ROOF, spawnAgents,
-  clearOverlaps, lightState, overlap, stepAgents, toLatLon, VEHICLE_LEN, VEHICLE_W, toMeters, viewProjection, type Agente, type Cidade,
+  clearOverlaps, CYCLE, decoVertices, lightState, overlap, stepAgents, toLatLon, VEHICLE_LEN, VEHICLE_W, toMeters, viewProjection, type Agente, type Cidade,
 } from "./cidade";
 
 const BOX: [number, number, number, number] = [-40.4, -20.35, -40.38, -20.33];
@@ -192,6 +192,23 @@ describe("simulação de veículos e pessoas", () => {
     }
     for (let i = 0; i < 300 && car.path === 0; i++) stepAgents(cross, [car], 0.1);
     expect(car.path).not.toBe(0);
+  });
+
+  it("semáforo em 3D: um poste por braço, e o foco tem a mesma cor que o carro vê", () => {
+    const d = decoVertices({ ...c, roads: [] }, cross, () => 0.5);
+    const vs = Array.from({ length: d.length / 7 }, (_, i) => Array.from(d.slice(i * 7, i * 7 + 7)));
+    expect(vs.filter((v) => v[3] === 5)).toHaveLength(4 * 4); // 4 braços × (poste + braço) × 2 vértices
+    const heads = vs.filter((v) => v[3] === 4);
+    expect(heads).toHaveLength(4 * 4);
+    // O foco de quem chega pela via 0 (de oeste, rumo leste) fica na mão direita (sul) da via e na cor do `lightState`.
+    const l = cross.lights[0];
+    for (const clock of [0, 5, 11, 13, 20]) {
+      const [, , hx, hy] = agentPose(cross, { car: true, t: 0, path: 0, s: 10, dir: 1, v: 0, u: 0, o: 0 });
+      const near = heads.reduce((b, v) => (v[0] < b[0] ? v : b)); // o mais a oeste: o braço da via 0
+      const t = (clock + near[4] + near[5]) % CYCLE;
+      expect(t < 10 ? 0 : t < 12 ? 1 : 2).toBe(lightState(l, clock, hx, hy));
+      expect(near[1]).toBeLessThan(l.y);
+    }
   });
 
   it("minutos de simulação sem ninguém atravessar ninguém", () => {
