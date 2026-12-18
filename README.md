@@ -1,6 +1,6 @@
 # MendeShift
 
-<p align="center"><img src="assets/art-mendeshift.jpg" width="100%" alt="Brand board do MendeShift: marca, paleta, tipografia, o site no computador, no celular e no navegador, e os serviços do estúdio"/></p>
+<p align="center"><img src="assets/art-mendeshift.jpg" width="100%" alt="Brand board do MendeShift: a marca MS com o nome e a frase do estúdio, o site num MacBook e num iPhone, a visão de túnel dos cases e os serviços"/></p>
 
 Site do MendeShift, o estúdio digital de José Luiz Mendes, engenheiro de software em Vitória, ES. Reúne os serviços do estúdio, estudos de caso, artigos técnicos e experimentos de imagem no navegador, em português e inglês.
 
