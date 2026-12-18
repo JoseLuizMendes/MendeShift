@@ -1,7 +1,7 @@
 /**
  * Gera o arquivo binário da cena 3D de Cariacica (sala AI Exploration).
  * Ruas: OpenStreetMap. Prédios: Overture Maps (OSM + Google Open Buildings + Microsoft ML Buildings),
- * porque o OSM tem só ~230 prédios mapeados em Campo Grande e o Overture tem ~4.500.
+ * porque o OSM tem só ~230 prédios mapeados em Campo Grande e o Overture tem ~4.500 (~12 mil no recorte ampliado).
  * Licença ODbL; o crédito das fontes aparece na cena.
  *
  * Roda à mão, fora do build:
@@ -9,7 +9,7 @@
  *   node scripts/cidade-osm.mjs recorte.osm              # lê um XML do OSM já baixado (Overpass ou API /map)
  *   node scripts/cidade-osm.mjs recorte.osm predios.geojson  # prédios do Overture no lugar dos do OSM
  * Os prédios do Overture saem da CLI oficial (pip install overturemaps):
- *   overturemaps download --bbox=-40.3953431,-20.3466078,-40.3772095,-20.336509 -f geojson --type=building -o predios.geojson
+ *   overturemaps download --bbox=-40.4005,-20.3505,-40.3715,-20.3325 -f geojson --type=building -o predios.geojson
  *
  * Formato (little-endian), lido por src/lib/cidade.ts:
  *   4 × float64 da caixa (oeste, sul, leste, norte), uint32 nº de prédios, uint32 nº de ruas;
@@ -21,8 +21,9 @@ import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 
-// Caixa do bairro Campo Grande, Cariacica (relação OSM 1875571, consultada no Nominatim em 2026-12-18).
-export const BBOX = [-40.3953431, -20.3466078, -40.3772095, -20.336509];
+// Campo Grande, Cariacica (relação OSM 1875571, Nominatim em 2026-12-18) e os bairros em volta: ~3 × 2 km, para a cidade
+// encher o horizonte como no vídeo de referência (Zeca, 2026-12-18).
+export const BBOX = [-40.4005, -20.3505, -40.3715, -20.3325];
 export const OUT = "public/cidade/cariacica-campo-grande.bin";
 
 // 0 principal, 1 secundária, 2 terciária, 3 local; 4 ferrovia (em uso ou desativada, só desenho).
