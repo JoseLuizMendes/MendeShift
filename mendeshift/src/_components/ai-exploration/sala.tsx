@@ -82,7 +82,7 @@ export function Sala({
 }: {
   slides: Slide[];
   className?: string;
-  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string; city: string };
+  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string; city?: { label: string; href: string } };
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -207,7 +207,7 @@ export function Sala({
     };
   }, [slides]);
 
-  // Âncora: /ai-exploration#<id> abre aquele slide (ex.: #cariacica, link da nav).
+  // Âncora: /ai-exploration/<pasta>#<id> abre aquele slide.
   useEffect(() => {
     const open = () => {
       const i = slides.findIndex((s) => `#${s.id}` === location.hash);
@@ -316,10 +316,7 @@ export function Sala({
         <nav className="sala-back">
           <span className="sala-mask"><Link className="sala-line sala-btn" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
           <span className="sala-mask"><Link className="sala-line" href={labels.casesHref} {...intent(labels.casesHref)}>{labels.cases}</Link></span>
-          <span className="sala-mask"><a className="sala-line" href="#cariacica" onClick={(e) => {
-            // Mesma âncora já na URL não dispara hashchange: reabre o slide à mão.
-            if (location.hash === "#cariacica") { e.preventDefault(); window.dispatchEvent(new HashChangeEvent("hashchange")); }
-          }}>{labels.city}</a></span>
+          {labels.city && <span className="sala-mask"><Link className="sala-line" href={labels.city.href} {...intent(labels.city.href)}>{labels.city.label}</Link></span>}
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
         <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>
