@@ -14,7 +14,7 @@
  * Formato (little-endian), lido por src/lib/cidade.ts:
  *   4 × float64 da caixa (oeste, sul, leste, norte), uint32 nº de prédios, uint32 nº de ruas;
  *   prédio: uint8 altura (m), uint16 n, n × (uint16 x, uint16 y)  — maiores primeiro;
- *   rua:    uint8 classe,     uint16 n, n × (uint16 x, uint16 y).
+ *   rua:    uint8 classe,     uint16 n, n × (uint16 x, uint16 y)  — classe 4 = ferrovia.
  * x e y são a posição na caixa quantizada em 0..65535 (~3 cm num recorte de 2 km).
  */
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
@@ -25,13 +25,14 @@ import { pathToFileURL } from "node:url";
 export const BBOX = [-40.3953431, -20.3466078, -40.3772095, -20.336509];
 export const OUT = "public/cidade/cariacica-campo-grande.bin";
 
-// 0 principal, 1 secundária, 2 terciária, 3 local.
+// 0 principal, 1 secundária, 2 terciária, 3 local; 4 ferrovia (em uso ou desativada, só desenho).
 const ROAD_CLASS = { motorway: 0, trunk: 0, primary: 0, secondary: 1, tertiary: 2, residential: 3, unclassified: 3, living_street: 3 };
+const RAIL = new Set(["rail", "disused"]);
 // Altura padrão por tipo de prédio quando o OSM não tem height nem building:levels. [ESTIMATIVA]: 3 m por andar.
 const DEFAULT_HEIGHT = { house: 6, residential: 9, apartments: 15, commercial: 10, retail: 8, industrial: 9, warehouse: 9, church: 14, school: 8, hospital: 12 };
 
-export function roadClass(highway = "") {
-  return ROAD_CLASS[highway.replace(/_link$/, "")];
+export function roadClass(highway = "", railway = "") {
+  return RAIL.has(railway) ? 4 : ROAD_CLASS[highway.replace(/_link$/, "")];
 }
 
 export function buildingHeight(tags) {
@@ -81,13 +82,13 @@ export function extract({ nodes, ways }, [w, s, e, n] = BBOX, predios = null) {
     if (way.tags.building && way.refs.length > 3 && way.refs[0] === way.refs.at(-1)) {
       const ring = pts.slice(0, -1);
       if (!predios && inside(center(ring))) buildings.push({ h: buildingHeight(way.tags), pts: ring });
-    } else if (roadClass(way.tags.highway) !== undefined) {
+    } else if (roadClass(way.tags.highway, way.tags.railway) !== undefined) {
       // Pedaços contínuos dentro da caixa; o trecho que sai dela é cortado.
       let run = [];
       for (const p of [...pts, null]) {
         if (p && inside(p)) run.push(p);
         else {
-          if (run.length > 1) roads.push({ c: roadClass(way.tags.highway), pts: run });
+          if (run.length > 1) roads.push({ c: roadClass(way.tags.highway, way.tags.railway), pts: run });
           run = [];
         }
       }
@@ -120,7 +121,7 @@ export function encode({ bbox, buildings, roads }) {
 
 async function download([w, s, e, n]) {
   const highways = "^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street)(_link)?$";
-  const query = `[out:xml][timeout:90];(way["building"](${s},${w},${n},${e});way["highway"~"${highways}"](${s},${w},${n},${e}););(._;>;);out body;`;
+  const query = `[out:xml][timeout:90];(way["building"](${s},${w},${n},${e});way["highway"~"${highways}"](${s},${w},${n},${e});way["railway"~"^(rail|disused)$"](${s},${w},${n},${e}););(._;>;);out body;`;
   const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: query }) });
   if (!res.ok) throw new Error(`Overpass respondeu ${res.status}`);
   return res.text();
