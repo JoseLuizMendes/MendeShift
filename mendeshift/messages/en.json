@@ -601,7 +601,7 @@
     "lab_wardrobe_note": "Two aligned images share the same framing. On desktop, the pointer draws a mask with a short trail over the clothing, while the face comes from the base image.",
     "lab_city": "Cariacica, ES",
     "lab_city_nav": "3D city",
-    "lab_city_alt": "A 3D city of the Campo Grande district in Cariacica, Brazil, built from OpenStreetMap and Overture Maps data: buildings with facades and light outlines, asphalt streets with sidewalks and lane markings, simulated vehicles and people, and the district's landmarks by name; once per loop, Av. Expedito Garcia appears in daylight for 2 seconds in an AI-generated illustration.",
+    "lab_city_alt": "A 3D city of the Campo Grande district in Cariacica, Brazil, built from OpenStreetMap and Overture Maps data: buildings with facades and light outlines, asphalt streets with sidewalks, lane markings, crosswalks and traffic lights, simulated vehicles and people, and the district's landmarks by name; once per loop, the same scene appears in daylight for 2 seconds, and a demographic sensor lights up the streets by simulated pedestrian density.",
     "lab_city_sector": "Sector",
     "lab_city_time": "Time",
     "lab_city_sim": "Simulation",
@@ -609,11 +609,12 @@
     "lab_city_people": "people",
     "lab_city_landmarks": "Landmarks",
     "lab_city_aerial": "Aerial",
-    "lab_city_illus": "AI-generated illustration",
+    "lab_city_day": "Daylight",
+    "lab_city_simulated": "Simulated data",
     "lab_city_intro": "Is this",
     "lab_city_buildings": "buildings",
     "lab_city_roads": "roads",
-    "lab_city_heat": "Road heat map",
+    "lab_city_heat": "Demographic sensor",
     "lab_city_low": "Low pass"
   },
   "studio_editorial": {
