@@ -604,7 +604,10 @@
     "lab_city_alt": "Mapa 3D em linhas do bairro Campo Grande, em Cariacica: prédios em contorno claro e ruas com brilho, com dados do OpenStreetMap.",
     "lab_city_sector": "Setor",
     "lab_city_time": "Hora",
-    "lab_city_coords": "Coordenadas"
+    "lab_city_coords": "Coordenadas",
+    "lab_city_sim": "Simulação",
+    "lab_city_vehicles": "veículos",
+    "lab_city_people": "pessoas"
   },
   "studio_editorial": {
     "eyebrow": "01 / O Estúdio",
