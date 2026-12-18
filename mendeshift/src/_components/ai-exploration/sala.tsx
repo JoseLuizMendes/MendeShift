@@ -212,7 +212,7 @@ export function Sala({
     const open = () => {
       const i = slides.findIndex((s) => `#${s.id}` === location.hash);
       if (i < 0) return;
-      state.current.last = 0;
+      state.current.last = -Infinity; // a trava de 1 s entre trocas não vale para a âncora (em produção a página monta antes de 1 s)
       go(i > state.current.index ? 1 : -1, i);
     };
     open();
