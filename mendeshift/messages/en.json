@@ -601,7 +601,7 @@
     "lab_wardrobe_note": "Two aligned images share the same framing. On desktop, the pointer draws a mask with a short trail over the clothing, while the face comes from the base image.",
     "lab_city": "Cariacica, ES",
     "lab_city_nav": "3D city",
-    "lab_city_alt": "A 3D city of the Campo Grande district in Cariacica, Brazil, built from OpenStreetMap and Overture Maps data: buildings with facades and light outlines, asphalt streets with sidewalks and lane markings, simulated vehicles and people, and the district's landmarks by name.",
+    "lab_city_alt": "A 3D city of the Campo Grande district in Cariacica, Brazil, built from OpenStreetMap and Overture Maps data: buildings with facades and light outlines, asphalt streets with sidewalks and lane markings, simulated vehicles and people, and the district's landmarks by name, each shown in daylight for 2 seconds.",
     "lab_city_sector": "Sector",
     "lab_city_time": "Time",
     "lab_city_coords": "Coordinates",
@@ -609,8 +609,7 @@
     "lab_city_vehicles": "vehicles",
     "lab_city_people": "people",
     "lab_city_view": "View",
-    "lab_city_aerial": "Aerial",
-    "lab_city_photo": "Photo"
+    "lab_city_aerial": "Aerial"
   },
   "studio_editorial": {
     "eyebrow": "01 / The Studio",
