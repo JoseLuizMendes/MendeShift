@@ -174,6 +174,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<Record<"coords" | "fps" | "time" | "sim" | "view", HTMLElement | null>>({ coords: null, fps: null, time: null, sim: null, view: null });
   const tags = useRef<(HTMLElement | null)[]>([]);
+  const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -182,7 +183,6 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
     let alive = true;
     let tl: gsap.core.Timeline | undefined;
     let cleanupGl = () => {};
-    const timers: number[] = [];
     const clock = () => { if (hud.current.time) hud.current.time.textContent = new Date().toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" }); };
     clock();
     const ticking = window.setInterval(clock, 1000);
@@ -274,7 +274,8 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       let chase: Cam = { ...TOPO };
       const heroDir = [1, 0];
       let phase: "aerial" | "street" | number = "aerial";
-      let day = 0; // 1 durante os 2 s de dia no marco: troca em corte seco
+      let day = 0; // 1 durante os 2 s de dia: troca em corte seco
+      const setDay = (on: boolean) => { day = on ? 1 : 0; box.current?.toggleAttribute("data-day", on); };
       let coords = "", viewText = "";
 
       const draw = () => {
@@ -338,6 +339,8 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         if (v !== viewText && hud.current.view) hud.current.view.textContent = viewText = v;
       };
 
+      // A imagem do dia (16:9, feita com o campo RUA.fov) cobre a tela como object-fit: cover; o campo da câmera segue o corte.
+      const fit = () => (360 / Math.PI) * Math.atan(Math.tan((RUA.fov * Math.PI) / 360) * Math.min(1, (16 / 9) * (H / W)));
       /** Câmera atrás do ônibus, com a direção suavizada (na esquina a rua muda de rumo num ponto só). */
       const follow = (dt: number) => {
         const [bx, by, hx, hy] = agentPose(net, hero);
@@ -346,7 +349,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         heroDir[1] += (hy - heroDir[1]) * k;
         const l = Math.hypot(heroDir[0], heroDir[1]) || 1;
         const dx = heroDir[0] / l, dy = heroDir[1] / l;
-        chase = { tx: bx + dx * RUA.ahead, ty: by + dy * RUA.ahead, az: (Math.atan2(-dx, dy) * 180) / Math.PI, el: RUA.el, dist: RUA.dist, fov: RUA.fov };
+        chase = { tx: bx + dx * RUA.ahead, ty: by + dy * RUA.ahead, az: (Math.atan2(-dx, dy) * 180) / Math.PI, el: RUA.el, dist: RUA.dist, fov: fit() };
       };
       const snapHero = () => { const [, , hx, hy] = agentPose(net, hero); heroDir[0] = hx; heroDir[1] = hy; follow(0); };
 
@@ -387,24 +390,23 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       gsap.ticker.add(tick);
 
       // Passeio em volta contínua: do alto até a avenida, mergulho atrás do ônibus, subida e visita aos marcos.
-      const arrive = (i: number) => {
-        phase = i;
-        day = 1;
-        timers.push(window.setTimeout(() => { day = 0; }, DAY_MS));
-      };
       const volta = () => {
         placeHero();
+        hero.v = 0; // o ônibus espera no ponto até a câmera pousar atrás dele: o quadro do dia é sempre o mesmo
         snapHero();
         const t = gsap.timeline({ onComplete: volta }); // nova a cada volta: as partidas são lidas da câmera de agora
         t.call(() => { phase = "aerial"; view.mix = 0; });
         t.fromTo(orbit, { ...TOPO }, { ...chase, el: 35, dist: 700, fov: 40, duration: 4.5, ease: "power2.inOut" });
         t.to(view, { mix: 1, duration: 3.5, ease: "power2.inOut", onStart: () => { phase = "street"; } });
+        t.call(() => setDay(true));
+        t.to({}, { duration: DAY_MS / 1000 });
+        t.call(() => { setDay(false); hero.v = 9; });
         t.to({}, { duration: 9 });
         t.call(() => { Object.assign(orbit, cam); view.mix = 0; phase = "aerial"; });
         let az = chase.az;
         marcos.forEach(([x, y], i) => {
           t.to(orbit, { tx: x, ty: y, az: (az += 50), el: 28, dist: 330, fov: 40, duration: 3.5, ease: "power2.inOut" });
-          t.call(() => arrive(i));
+          t.call(() => { phase = i; });
           t.to(orbit, { az: (az += 18), duration: 2.6, ease: "none" });
           t.call(() => { phase = "aerial"; });
         });
@@ -425,14 +427,13 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
     return () => {
       alive = false;
       clearInterval(ticking);
-      timers.forEach((t) => clearTimeout(t));
       tl?.kill();
       cleanupGl();
     };
   }, [src, labels.vehicles, labels.people, labels.aerial]);
 
   return (
-    <div className="cidade">
+    <div className="cidade" ref={box}>
       <style>{CSS}</style>
       <canvas ref={canvas} className="cidade-canvas" role="img" aria-label={labels.aria} data-ready={ready || undefined} />
       <div className="cidade-marcos" aria-hidden="true">
