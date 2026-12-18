@@ -55,7 +55,14 @@ export type Rede = {
   ends: [number, number][];
   /** Calçada livre a cada metro de cada rua, [lado direito, lado esquerdo]: 0 onde a pessoa pisaria no asfalto ou no trilho. */
   walk: [Uint8Array, Uint8Array][];
+  /** Semáforos nos cruzamentos das vias principais e, por ponta de rua (rua × 2 + 1 se é o fim), o que a controla. */
+  lights: Semaforo[];
+  lightAt: Map<number, Semaforo>;
+  /** Relógio da simulação (s), para o ciclo dos semáforos. */
+  clock: number;
 };
+/** Semáforo num nó: posição, eixo que abre primeiro, defasagem no ciclo e distância do nó à faixa de parada (m). */
+export type Semaforo = { x: number; y: number; ax: number; ay: number; off: number; stop: number; arms: { path: number; end: boolean }[] };
 
 /** Distância do eixo da rua ao meio da calçada (onde as pessoas andam). */
 const sidewalkAt = (cls: number) => ROAD_WIDTH[cls] / 2 + SIDEWALK / 2;
@@ -109,7 +116,22 @@ export function rede(c: Cidade): Rede {
     if (p.cls < 4) for (let i = 0; i < free.length; i++) { const [x, y] = pose(p, i, side * sidewalkAt(p.cls)); free[i] = onRoad(x, y) ? 0 : 1; }
     return free;
   }) as [Uint8Array, Uint8Array]);
-  return { paths, links, ends, walk };
+  // Semáforos: nós onde chegam 3 ou mais vias (sem a ferrovia) e pelo menos uma é principal ou secundária; no máximo 16,
+  // a 150 m ou mais um do outro, os de vias maiores primeiro. [ESTIMATIVA] a posição dos semáforos reais não está no recorte.
+  const lights: Semaforo[] = [], lightAt = new Map<number, Semaforo>();
+  const nodes = [...links.entries()].filter(([, l]) => l.length >= 3 && l.some(([q]) => paths[q].cls <= 1))
+    .sort((a, b) => a[1].reduce((t, [q]) => t + paths[q].cls, 0) / a[1].length - b[1].reduce((t, [q]) => t + paths[q].cls, 0) / b[1].length);
+  for (const [, arms] of nodes) {
+    if (lights.length >= 16) break;
+    const [q0, s0] = arms.reduce((b, o) => (paths[o[0]].cls < paths[b[0]].cls ? o : b));
+    const p0 = paths[q0], [x, y, ax, ay] = pose(p0, s0 ? 0 : p0.len, 0);
+    if (lights.some((l) => Math.hypot(l.x - x, l.y - y) < 150)) continue;
+    const stop = Math.max(...arms.map(([q]) => ROAD_WIDTH[paths[q].cls] / 2)) + SIDEWALK + 1.5;
+    const l: Semaforo = { x, y, ax, ay, off: (lights.length * 7.3) % CYCLE, stop, arms: arms.map(([path, start]) => ({ path, end: !start })) };
+    lights.push(l);
+    for (const a of l.arms) lightAt.set(a.path * 2 + (a.end ? 1 : 0), l);
+  }
+  return { paths, links, ends, walk, lights, lightAt, clock: 0 };
 }
 
 /** A pessoa está na calçada (e não no asfalto de uma via) a `s` metros da rua dela? */
@@ -156,41 +178,134 @@ function heading(p: Rede["paths"][number], s: number, dir: number): [number, num
   return [dx * dir, dy * dir];
 }
 
+/** Largura de cada tipo de veículo, em metros. [ESTIMATIVA] medidas típicas. */
+export const VEHICLE_W = [1.8, 2.5, 0.8];
+/** Corpo de uma pessoa visto de cima (m). */
+const BODY = 0.5;
+const dims = (a: Agente): [number, number] => (a.car ? [VEHICLE_LEN[a.t], VEHICLE_W[a.t]] : [BODY, BODY]);
+
+/** Ciclo do semáforo (s): eixo A verde 0–10, amarelo 10–12; eixo B verde 12–22, amarelo 22–24. [ESTIMATIVA] */
+export const CYCLE = 24;
+/** Estado do semáforo para quem chega com o rumo (hx, hy): 0 verde, 1 amarelo, 2 vermelho. */
+export function lightState(l: Semaforo, clock: number, hx: number, hy: number): 0 | 1 | 2 {
+  const t = (((clock + l.off) % CYCLE) + CYCLE) % CYCLE;
+  const a = Math.abs(hx * l.ax + hy * l.ay) > Math.SQRT1_2;
+  const local = a ? t : (t + CYCLE / 2) % CYCLE;
+  return local < 10 ? 0 : local < 12 ? 1 : 2;
+}
+
+/** Os dois retângulos (centro, rumo, comprimento, largura) se cruzam? Eixos separadores (SAT). */
+export function overlap(p: readonly number[], q: readonly number[], [la, wa]: [number, number], [lb, wb]: [number, number], pad = 0) {
+  const dx = q[0] - p[0], dy = q[1] - p[1];
+  for (const [ax, ay] of [[p[2], p[3]], [-p[3], p[2]], [q[2], q[3]], [-q[3], q[2]]]) {
+    const r = (la / 2) * Math.abs(ax * p[2] + ay * p[3]) + (wa / 2) * Math.abs(-ax * p[3] + ay * p[2])
+      + (lb / 2) * Math.abs(ax * q[2] + ay * q[3]) + (wb / 2) * Math.abs(-ax * q[3] + ay * q[2]);
+    if (Math.abs(dx * ax + dy * ay) > r + pad) return false;
+  }
+  return true;
+}
+
+/** Grade de 12 m com os índices dos agentes, pela posição. */
+function gridOf(poses: number[][]) {
+  const g = new Map<number, number[]>();
+  poses.forEach(([x, y], i) => {
+    const k = (Math.floor(x / 12) + 512) * 1024 + Math.floor(y / 12) + 512;
+    const l = g.get(k);
+    if (l) l.push(i); else g.set(k, [i]);
+  });
+  return g;
+}
+function near(g: Map<number, number[]>, x: number, y: number, r: number, out: number[] = []) {
+  out.length = 0;
+  for (let cx = Math.floor((x - r) / 12); cx <= Math.floor((x + r) / 12); cx++)
+    for (let cy = Math.floor((y - r) / 12); cy <= Math.floor((y + r) / 12); cy++) {
+      const l = g.get((cx + 512) * 1024 + cy + 512);
+      if (l) out.push(...l);
+    }
+  return out;
+}
+
 /**
- * Avança `dt` segundos. Fila por rua e sentido: quem chega perto do veículo da frente anda um pouco mais
- * devagar que ele, então ninguém atravessa ninguém. Na ponta da rua, o veículo segue por uma rua ligada ao acaso
- * (ou a mais reta, com `straight`); sem ligação, dá meia-volta. A pessoa fica no trecho de calçada dela: dá meia-volta
- * na beira do asfalto e na ponta da rua, então nunca cruza a pista de um veículo.
+ * Tira de cima de `keep` (e uns dos outros) os agentes que se sobrepõem: cada um vai para outro ponto livre da mesma
+ * rua (até 30 tentativas) ou sai da lista. Uso: depois de sortear e quando o ônibus da câmera volta ao ponto.
+ */
+export function clearOverlaps(net: Rede, agents: Agente[], keep?: Agente, rand = Math.random): Agente[] {
+  const kept: Agente[] = keep ? [keep] : [];
+  const poses: number[][] = keep ? [agentPose(net, keep)] : [];
+  const free = (a: Agente, p: number[]) => kept.every((b, i) => b.car !== a.car || !overlap(p, poses[i], dims(a), dims(b), a.car ? 1 : 0.1));
+  for (const a of agents) {
+    if (a === keep) continue;
+    let p = agentPose(net, a);
+    for (let i = 0; i < 30 && !free(a, p); i++) { a.s = rand() * net.paths[a.path].len; p = agentPose(net, a); }
+    if (!free(a, p)) continue;
+    kept.push(a);
+    poses.push(p);
+  }
+  return kept;
+}
+
+/**
+ * Avança `dt` segundos. Nada atravessa nada (regra do Zeca, 2026-12-18): cada veículo olha qualquer veículo à frente,
+ * de qualquer rua, num corredor da largura dele, e freia para parar a uma folga dele; pessoas fazem o mesmo entre si.
+ * Num cruzamento sem semáforo, quando dois se veem, passa o de índice menor. Semáforo vermelho ou amarelo: o veículo
+ * para antes da faixa. Na ponta da rua, só entra na próxima se o ponto de entrada está livre; senão espera.
+ * O veículo segue por uma rua ligada ao acaso (ou a mais reta, com `straight`); sem ligação, dá meia-volta.
+ * A pessoa fica no trecho de calçada dela: dá meia-volta na beira do asfalto e na ponta da rua.
  */
 export function stepAgents(net: Rede, agents: Agente[], dt: number, rand = Math.random) {
-  const lanes = new Map<number, Agente[]>();
-  for (const a of agents) {
-    a.u = a.v;
-    if (!a.car) continue;
-    const k = a.path * 2 + (a.dir > 0 ? 1 : 0);
-    const lane = lanes.get(k);
-    if (lane) lane.push(a);
-    else lanes.set(k, [a]);
-  }
-  for (const lane of lanes.values()) {
-    lane.sort((p, q) => (q.s - p.s) * p.dir); // da frente para trás
-    for (let i = 1; i < lane.length; i++) {
-      const f = lane[i - 1], a = lane[i];
-      if (Math.abs(f.s - a.s) < (VEHICLE_LEN[f.t] + VEHICLE_LEN[a.t]) / 2 + 4) a.u = Math.min(a.u, f.u * 0.9);
+  net.clock += dt;
+  const poses = agents.map((a) => agentPose(net, a));
+  const grid = gridOf(poses);
+  const cand: number[] = [];
+  const sees = (i: number, j: number) => {
+    const a = agents[i], b = agents[j], [x, y, hx, hy] = poses[i], q = poses[j];
+    const dx = q[0] - x, dy = q[1] - y, along = dx * hx + dy * hy;
+    if (along <= 0) return -1;
+    const [la, wa] = dims(a), [lb, wb] = dims(b);
+    const c = Math.abs(q[2] * hx + q[3] * hy), s = Math.abs(q[2] * hy - q[3] * hx);
+    const lat = Math.abs(dx * hy - dy * hx), bl = (lb / 2) * s + (wb / 2) * c;
+    if (lat > wa / 2 + bl + (a.car ? 0.35 : 0.1)) return -1;
+    return along - la / 2 - ((lb / 2) * c + (wb / 2) * s); // espaço livre até ele
+  };
+  agents.forEach((a, i) => {
+    let u = a.v;
+    const [x, y, hx, hy] = poses[i];
+    const gap = a.car ? 2.5 : 0.35;
+    for (const j of near(grid, x, y, a.car ? 14 + a.v * 1.5 : 3, cand)) {
+      const b = agents[j];
+      if (j === i || b.car !== a.car) continue;
+      const free = sees(i, j);
+      if (free < 0) continue;
+      const q = poses[j];
+      // Cruzando (rumos a mais de 60°) e os dois se vendo: o de índice menor passa.
+      if (Math.abs(hx * q[2] + hy * q[3]) < 0.5 && sees(j, i) >= 0 && i < j) continue;
+      u = Math.min(u, Math.max(0, (free - gap) * 1.5));
     }
-  }
-  for (const a of agents) {
+    if (a.car) {
+      const p = net.paths[a.path], atEnd = a.dir > 0, rem = atEnd ? p.len - a.s : a.s;
+      const l = net.lightAt.get(a.path * 2 + (atEnd ? 1 : 0));
+      if (l && rem < 60) {
+        const stop = rem - l.stop - dims(a)[0] / 2;
+        const st = lightState(l, net.clock, hx, hy);
+        if (st === 2 || (st === 1 && stop > 3)) if (stop > -0.5) u = Math.min(u, Math.max(0, stop * 1.2));
+      }
+    }
+    a.u = u;
+  });
+  agents.forEach((a, i) => {
     const from = a.s;
     a.s += a.dir * a.u * dt;
     const p = net.paths[a.path];
     if (a.s >= 0 && a.s <= p.len) {
       // Quem já está fora da calçada (caso raro do sorteio) segue até sair; quem está nela não desce para o asfalto.
       if (!a.car && onSidewalk(net, a, from) && !onSidewalk(net, a, a.s)) { a.s = from; a.dir = a.dir === 1 ? -1 : 1; }
-      continue;
+      if (a.car || a.s !== from) poses[i] = agentPose(net, a);
+      return;
     }
     const atEnd = a.s > p.len;
     const extra = Math.min(atEnd ? a.s - p.len : -a.s, p.len);
     const options = a.car ? (net.links.get(net.ends[a.path][atEnd ? 1 : 0]) ?? []).filter(([q]) => q !== a.path) : [];
+    const keep = { path: a.path, dir: a.dir, s: atEnd ? p.len : 0 };
     if (options.length) {
       let [q, start] = options[Math.floor(rand() * options.length)];
       if (a.straight) {
@@ -201,13 +316,17 @@ export function stepAgents(net: Rede, agents: Agente[], dt: number, rand = Math.
       const np = net.paths[q];
       a.path = q;
       a.dir = start ? 1 : -1;
-      a.s = Math.min(start ? extra : np.len - extra, np.len);
-      a.s = Math.max(0, a.s);
+      a.s = Math.max(0, Math.min(start ? extra : np.len - extra, np.len));
     } else {
       a.dir = a.dir === 1 ? -1 : 1;
       a.s = atEnd ? p.len - extra : extra;
     }
-  }
+    // Entrada ocupada (ou o veículo da frente ainda está saindo dela): fica na ponta e espera.
+    const pa = agentPose(net, a);
+    const clash = near(grid, pa[0], pa[1], 16, cand).some((j) => j !== i && agents[j].car === a.car && overlap(pa, poses[j], dims(a), dims(agents[j]), a.car ? 1.2 : 0.1));
+    if (clash) { Object.assign(a, keep); a.u = 0; }
+    poses[i] = agentPose(net, a);
+  });
 }
 
 /** Ponto a `s` metros na rua, deslocado `o` metros para a esquerda do sentido da rua, e o sentido (dx, dy). */
@@ -222,7 +341,8 @@ function pose(p: Rede["paths"][number], s: number, o: number): [number, number, 
 
 /** Posição do agente (faixa da direita ou calçada) e direção de marcha. */
 export function agentPose(net: Rede, a: Agente): [number, number, number, number] {
-  const [x, y, dx, dy] = pose(net.paths[a.path], a.s, a.car ? -a.dir * LANE : a.o); // Brasil: mão direita
+  // Brasil: mão direita. Pessoas também: na calçada, cada sentido anda numa metade (ninguém passa através de ninguém).
+  const [x, y, dx, dy] = pose(net.paths[a.path], a.s, a.car ? -a.dir * LANE : a.o - a.dir * 0.55);
   return [x, y, dx * a.dir, dy * a.dir];
 }
 
@@ -398,11 +518,12 @@ export const ROOF = -1000;
  * lines: pares de vértices (x, y, z, marco 0|1) das arestas dos prédios.
  * faces: triângulos das paredes e, depois de todas elas, dos telhados (x, y, z, luz + 2 × marco, u);
  *   u = metros ao longo do contorno (janelas), ROOF no telhado.
- * ribbons: triângulos (x, y, metros do eixo, classe, metros ao longo da rua) do chão. Primeiro o terreno (classe -1,
+ * ribbons: triângulos (x, y, metros do eixo, classe, metros ao longo da rua, metros até o cruzamento do início e do
+ *   fim — 1e4 se a ponta não é cruzamento —, índice da via) do chão. Primeiro o terreno (classe -1,
  *   a caixa toda, da cor do fundo), depois as calçadas
  *   (classe + 10), depois o asfalto da via menor para a maior: desenhado nessa ordem, o asfalto cobre a calçada e a via
  *   principal cobre a menor no cruzamento. Classe 4 (ferrovia) sem calçada. Cada trecho passa da ponta meia largura do
- *   asfalto: cobre a emenda das curvas.
+ *   asfalto: cobre o cruzamento. Nas curvas e nas emendas de grau 2, meia-esquadria: as faixas seguem alinhadas.
  * marks: pontos (m) dos marcos; o prédio que contém cada um sai realçado e `markH` dá a altura dele (0 sem prédio).
  * Os `maxBuildings` maiores ganham faces; até `maxLines` prédios ganham arestas (os menores, só o contorno em linha:
  * densidade no horizonte sem triângulos). Sem `sidewalks`, o chão leva só o asfalto (um terço dos triângulos).
@@ -447,29 +568,61 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
     });
   });
 
+  // Pontas: quantas vias (sem a ferrovia) chegam em cada nó. Grau 2 é continuação (emenda em meia-esquadria);
+  // grau 3 ou mais é cruzamento (asfalto esticado por cima, faixa cortada, zebra e linha de parada antes dele).
+  const key = (pts: Uint16Array, j: number) => pts[j * 2] * 65536 + pts[j * 2 + 1];
+  const arms = new Map<number, number[]>();
+  c.roads.forEach(({ c: cls, pts }, i) => {
+    if (cls < 4) for (const j of [0, pts.length / 2 - 1]) { const k = key(pts, j); arms.set(k, [...(arms.get(k) ?? []), i]); }
+  });
+  const xyOf = (pts: Uint16Array) => Array.from({ length: pts.length / 2 }, (_, j) => [X(pts[j * 2]), Y(pts[j * 2 + 1])] as [number, number]);
+  const unit = (x: number, y: number): [number, number] => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
   const walks: number[] = [], asphalt: number[][] = [[], [], [], [], []];
-  for (const { c: cls, pts } of c.roads) {
-    const half = ROAD_WIDTH[cls] / 2;
-    let along = 0;
-    for (let i = 0; i + 3 < pts.length; i += 2) {
-      const x0 = X(pts[i]), y0 = Y(pts[i + 1]), x1 = X(pts[i + 2]), y1 = Y(pts[i + 3]);
-      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-      const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
-      // Faixa entre `from` e `to` metros do eixo (esquerda +), com o trecho esticado `ext` metros em cada ponta.
-      const strip = (out: number[], from: number, to: number, k: number, ext: number) => {
-        const v = (x: number, y: number, o: number, s: number) => [x - uy * o, y + ux * o, o, k, s];
-        const [ax, ay, bx, by] = [x0 - ux * ext, y0 - uy * ext, x1 + ux * ext, y1 + uy * ext];
-        const a = v(ax, ay, to, along - ext), b = v(ax, ay, from, along - ext);
-        const d = v(bx, by, to, along + len + ext), e = v(bx, by, from, along + len + ext);
-        out.push(...a, ...b, ...d, ...d, ...b, ...e);
-      };
-      if (cls < 4 && sidewalks) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
-      strip(asphalt[cls], -half, half, cls, half);
-      along += len;
-    }
-  }
+  c.roads.forEach(({ c: cls, pts }, rid) => {
+    const half = ROAD_WIDTH[cls] / 2, xy = xyOf(pts), n = xy.length;
+    // Por ponta: a via que continua (grau 2), se é cruzamento e o tamanho dele (meia largura da maior outra via + calçada).
+    const ends = [0, n - 1].map((j) => {
+      const list = cls < 4 ? (arms.get(key(pts, j)) ?? []) : [];
+      const others = list.filter((q) => q !== rid);
+      const cross = list.length >= 3;
+      let cont: [number, number] | null = null;
+      if (list.length === 2 && others.length === 1) {
+        const o = c.roads[others[0]], oxy = xyOf(o.pts), at = key(o.pts, 0) === key(pts, j) ? 1 : oxy.length - 2;
+        cont = unit(oxy[at][0] - xy[j][0], oxy[at][1] - xy[j][1]); // da ponta para dentro da outra via
+      }
+      return { cont, cross, size: cross ? Math.max(...others.map((q) => ROAD_WIDTH[c.roads[q].c] / 2)) + SIDEWALK : 0 };
+    });
+    const seg = xy.slice(1).map(([x, y], j) => unit(x - xy[j][0], y - xy[j][1]));
+    const cum = [0];
+    for (let j = 1; j < n; j++) cum.push(cum[j - 1] + Math.hypot(xy[j][0] - xy[j - 1][0], xy[j][1] - xy[j - 1][1]));
+    const len = cum[n - 1];
+    // Normal (esquerda) em meia-esquadria em cada vértice, limitada a 2× nas curvas fechadas.
+    const normals = xy.map((_, j) => {
+      const tin = j > 0 ? seg[j - 1] : ends[0].cont ? [-ends[0].cont[0], -ends[0].cont[1]] : seg[0];
+      const tout = j < n - 1 ? seg[j] : ends[1].cont ?? seg[n - 2];
+      const [mx, my] = unit(-tin[1] - tout[1], tin[0] + tout[0]);
+      const k = 1 / Math.max(0.5, mx * -tout[1] + my * tout[0]);
+      return [mx * k, my * k];
+    });
+    const da = (s: number) => (ends[0].cross ? s - ends[0].size : 1e4), db = (s: number) => (ends[1].cross ? len - s - ends[1].size : 1e4);
+    // Faixa entre `from` e `to` metros do eixo (esquerda +); `ext` estica as pontas soltas e as de cruzamento.
+    const strip = (out: number[], from: number, to: number, k: number, ext: number) => {
+      for (let j = 0; j + 1 < n; j++) {
+        const e0 = j === 0 && !ends[0].cont ? ext : 0, e1 = j + 2 === n && !ends[1].cont ? ext : 0;
+        const [ux, uy] = seg[j];
+        const v = (i: number, e: number, o: number) => {
+          const s = cum[i] + e;
+          return [xy[i][0] + ux * e + normals[i][0] * o, xy[i][1] + uy * e + normals[i][1] * o, o, k, s, da(s), db(s), rid];
+        };
+        const a = v(j, -e0, to), b = v(j, -e0, from), d = v(j + 1, e1, to), f = v(j + 1, e1, from);
+        out.push(...a, ...b, ...d, ...d, ...b, ...f);
+      }
+    };
+    if (cls < 4 && sidewalks) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
+    strip(asphalt[cls], -half, half, cls, half);
+  });
   const [gx, gy] = [sx / 2, sy / 2];
-  const ground = [[-gx, -gy], [gx, -gy], [gx, gy], [-gx, -gy], [gx, gy], [-gx, gy]].flatMap(([x, y]) => [x, y, 0, -1, 0]);
+  const ground = [[-gx, -gy], [gx, -gy], [gx, gy], [-gx, -gy], [gx, gy], [-gx, gy]].flatMap(([x, y]) => [x, y, 0, -1, 0, 1e4, 1e4, -1]);
   const ribbons = new Float32Array([...ground, ...walks, ...asphalt.reverse().flat()]);
   return { size: [sx, sy] as const, lines, faces, ribbons, maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)) };
 }
