@@ -609,7 +609,12 @@
     "lab_city_people": "people",
     "lab_city_landmarks": "Landmarks",
     "lab_city_aerial": "Aerial",
-    "lab_city_illus": "AI-generated illustration"
+    "lab_city_illus": "AI-generated illustration",
+    "lab_city_intro": "Is this",
+    "lab_city_buildings": "buildings",
+    "lab_city_roads": "roads",
+    "lab_city_heat": "Road heat map",
+    "lab_city_low": "Low pass"
   },
   "studio_editorial": {
     "eyebrow": "01 / The Studio",
