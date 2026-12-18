@@ -404,11 +404,14 @@ export const ROOF = -1000;
  *   principal cobre a menor no cruzamento. Classe 4 (ferrovia) sem calçada. Cada trecho passa da ponta meia largura do
  *   asfalto: cobre a emenda das curvas.
  * marks: pontos (m) dos marcos; o prédio que contém cada um sai realçado e `markH` dá a altura dele (0 sem prédio).
+ * Os `maxBuildings` maiores ganham faces; até `maxLines` prédios ganham arestas (os menores, só o contorno em linha:
+ * densidade no horizonte sem triângulos). Sem `sidewalks`, o chão leva só o asfalto (um terço dos triângulos).
  */
-export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readonly (readonly [number, number])[] = []) {
+export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readonly (readonly [number, number])[] = [],
+  { maxLines = maxBuildings, sidewalks = true }: { maxLines?: number; sidewalks?: boolean } = {}) {
   const { sx, sy, X, Y } = metros(c);
 
-  const buildings = c.buildings.slice(0, maxBuildings).map(({ h, pts }) => {
+  const buildings = c.buildings.slice(0, Math.max(maxBuildings, maxLines)).map(({ h, pts }) => {
     const xy = Array.from({ length: pts.length / 2 }, (_, i) => [X(pts[i * 2]), Y(pts[i * 2 + 1])] as [number, number]);
     // Anti-horário visto de cima: as paredes ficam de frente para fora (gl_FrontFacing).
     const area = xy.reduce((a, [x0, y0], i) => { const [x1, y1] = xy[(i + 1) % xy.length]; return a + x0 * y1 - x1 * y0; }, 0);
@@ -416,21 +419,24 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   });
   const marked = marks.map(([x, y]) => buildings.findIndex(({ xy }) => contains(xy, x, y)));
 
-  const roofs = buildings.map(({ xy }) => earcut(xy));
-  const edges = buildings.reduce((a, b) => a + b.xy.length, 0);
-  const lines = new Float32Array(edges * 24);
+  const solid = Math.min(buildings.length, maxBuildings);
+  const roofs = buildings.slice(0, solid).map(({ xy }) => earcut(xy));
+  const count = (n: number) => buildings.slice(0, n).reduce((a, b) => a + b.xy.length, 0);
+  const edges = count(solid);
+  const lines = new Float32Array(count(Math.min(buildings.length, maxLines)) * 24);
   const faces = new Float32Array(edges * 30 + roofs.reduce((a, r) => a + r.length, 0) * 5);
   let o = 0, f = 0, r = edges * 30; // telhados depois de todas as paredes
   let maxH = 1;
   buildings.forEach(({ h, xy }, b) => {
     maxH = Math.max(maxH, h);
     const flag = marked.includes(b) ? 1 : 0;
-    for (const i of roofs[b]) { faces.set([xy[i][0], xy[i][1], h, 0.999 + 2 * flag, ROOF], r); r += 5; }
+    const face = b < solid;
+    for (const i of roofs[b] ?? []) { faces.set([xy[i][0], xy[i][1], h, 0.999 + 2 * flag, ROOF], r); r += 5; }
     let u = (b * 7.31) % 40; // cada prédio começa as janelas num ponto diferente
     xy.forEach(([x0, y0], i) => {
       const [x1, y1] = xy[(i + 1) % xy.length];
-      lines.set([x0, y0, 0, flag, x1, y1, 0, flag, x0, y0, h, flag, x1, y1, h, flag, x0, y0, 0, flag, x0, y0, h, flag], o); // base, topo, quina
-      o += 24;
+      if (b < maxLines) { lines.set([x0, y0, 0, flag, x1, y1, 0, flag, x0, y0, h, flag, x1, y1, h, flag, x0, y0, 0, flag, x0, y0, h, flag], o); o += 24; } // base, topo, quina
+      if (!face) return;
       const len = Math.hypot(x1 - x0, y1 - y0) || 1;
       const light = Math.min(0.999, 0.5 + 0.5 * (((y1 - y0) / len) * SUN[0] - ((x1 - x0) / len) * SUN[1]));
       const w = light + 2 * flag;
@@ -457,7 +463,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
         const d = v(bx, by, to, along + len + ext), e = v(bx, by, from, along + len + ext);
         out.push(...a, ...b, ...d, ...d, ...b, ...e);
       };
-      if (cls < 4) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
+      if (cls < 4 && sidewalks) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
       strip(asphalt[cls], -half, half, cls, half);
       along += len;
     }
