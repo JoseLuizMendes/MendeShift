@@ -604,7 +604,10 @@
     "lab_city_alt": "A 3D line map of the Campo Grande district in Cariacica, Brazil: buildings in light outline and glowing streets, built from OpenStreetMap data.",
     "lab_city_sector": "Sector",
     "lab_city_time": "Time",
-    "lab_city_coords": "Coordinates"
+    "lab_city_coords": "Coordinates",
+    "lab_city_sim": "Simulation",
+    "lab_city_vehicles": "vehicles",
+    "lab_city_people": "people"
   },
   "studio_editorial": {
     "eyebrow": "01 / The Studio",
