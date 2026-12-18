@@ -598,7 +598,13 @@
     "lab_open_home": "See the homepage effect",
     "lab_open_studio": "See the wardrobe reveal in Studio",
     "lab_wardrobe": "Developer and founder",
-    "lab_wardrobe_note": "Two aligned images share the same framing. On desktop, the pointer draws a mask with a short trail over the clothing, while the face comes from the base image."
+    "lab_wardrobe_note": "Two aligned images share the same framing. On desktop, the pointer draws a mask with a short trail over the clothing, while the face comes from the base image.",
+    "lab_city": "Cariacica, ES",
+    "lab_city_nav": "3D city",
+    "lab_city_alt": "A 3D line map of the Campo Grande district in Cariacica, Brazil: buildings in light outline and glowing streets, built from OpenStreetMap data.",
+    "lab_city_sector": "Sector",
+    "lab_city_time": "Time",
+    "lab_city_coords": "Coordinates"
   },
   "studio_editorial": {
     "eyebrow": "01 / The Studio",
