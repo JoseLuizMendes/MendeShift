@@ -325,8 +325,8 @@ export function modelCapacity(agents: Agente[]): [number, number] {
 
 /**
  * Modelos 3D dos agentes perto da câmera (`eye`, no chão), no espaço da cena.
- * lines: (x, y, z, 0 veículo | 1 pessoa) por ponta; tris: (x, y, z, tipo 1 lanterna | 2 farol | 3 a 8 corpo, com a cor
- * de dia de cada agente). Devolve quantos vértices de cada.
+ * lines: (x, y, z, 0 veículo | 1 pessoa) por ponta; tris: (x, y, z, tipo 1 lanterna | 2 farol | 3 corpo).
+ * Devolve quantos vértices de cada.
  */
 export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number, number], lines: Float32Array, tris: Float32Array): [number, number] {
   let nl = 0, nt = 0;
@@ -341,9 +341,8 @@ export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number
     };
     const { segs, tris: t } = MODELOS[a.car ? a.t : 3];
     const kind = a.car ? 0 : 1;
-    const tint = 3 + (Math.floor(a.v * 97) % 6); // a velocidade é sorteada: cor fixa por agente
     for (let i = 0; i < segs.length; i += 3, nl++) put(segs[i], segs[i + 1], segs[i + 2], kind, lines, nl * 4);
-    for (let i = 0; i < t.length; i += 4, nt++) put(t[i], t[i + 1], t[i + 2], t[i + 3] || tint, tris, nt * 4);
+    for (let i = 0; i < t.length; i += 4, nt++) put(t[i], t[i + 1], t[i + 2], t[i + 3] || 3, tris, nt * 4);
     if (a.car) continue;
     // Passada de ~1,4 m: pernas e braços balançam em oposição.
     const w = Math.sin(a.s * 4.5) * 0.28;
@@ -397,10 +396,10 @@ export const ROOF = -1000;
 /**
  * Geometria em metros, centrada na caixa (x leste, y norte, z para cima).
  * lines: pares de vértices (x, y, z, marco 0|1) das arestas dos prédios.
- * faces: triângulos das paredes e, depois de todas elas, dos telhados (x, y, z, luz + 2 × marco + 4 × cor, u);
- *   u = metros ao longo do contorno (janelas), ROOF no telhado. A cor (0 a 6) é a da fachada de dia, sorteada por prédio: o dado não tem a cor real.
+ * faces: triângulos das paredes e, depois de todas elas, dos telhados (x, y, z, luz + 2 × marco, u);
+ *   u = metros ao longo do contorno (janelas), ROOF no telhado.
  * ribbons: triângulos (x, y, metros do eixo, classe, metros ao longo da rua) do chão. Primeiro o terreno (classe -1,
- *   a caixa toda, da cor do fundo à noite), depois as calçadas
+ *   a caixa toda, da cor do fundo), depois as calçadas
  *   (classe + 10), depois o asfalto da via menor para a maior: desenhado nessa ordem, o asfalto cobre a calçada e a via
  *   principal cobre a menor no cruzamento. Classe 4 (ferrovia) sem calçada. Cada trecho passa da ponta meia largura do
  *   asfalto: cobre a emenda das curvas.
@@ -426,8 +425,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   buildings.forEach(({ h, xy }, b) => {
     maxH = Math.max(maxH, h);
     const flag = marked.includes(b) ? 1 : 0;
-    const tint = 4 * ((Math.imul(b + 1, 2654435761) >>> 16) % 7); // cor de dia: espalhada, mas fixa por prédio
-    for (const i of roofs[b]) { faces.set([xy[i][0], xy[i][1], h, 0.999 + 2 * flag + tint, ROOF], r); r += 5; }
+    for (const i of roofs[b]) { faces.set([xy[i][0], xy[i][1], h, 0.999 + 2 * flag, ROOF], r); r += 5; }
     let u = (b * 7.31) % 40; // cada prédio começa as janelas num ponto diferente
     xy.forEach(([x0, y0], i) => {
       const [x1, y1] = xy[(i + 1) % xy.length];
@@ -435,7 +433,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
       o += 24;
       const len = Math.hypot(x1 - x0, y1 - y0) || 1;
       const light = Math.min(0.999, 0.5 + 0.5 * (((y1 - y0) / len) * SUN[0] - ((x1 - x0) / len) * SUN[1]));
-      const w = light + 2 * flag + tint;
+      const w = light + 2 * flag;
       const a = [x0, y0, 0, w, u], bb = [x1, y1, 0, w, u + len], cc = [x1, y1, h, w, u + len], d = [x0, y0, h, w, u];
       faces.set([...a, ...bb, ...cc, ...a, ...cc, ...d], f);
       f += 30;
