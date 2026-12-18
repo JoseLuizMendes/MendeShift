@@ -1,0 +1,119 @@
+/**
+ * Gera o arquivo binário da cena 3D de Cariacica (sala AI Exploration) a partir do OpenStreetMap.
+ * Dados © OpenStreetMap contributors, licença ODbL (o crédito aparece na cena).
+ *
+ * Roda à mão, fora do build:
+ *   node scripts/cidade-osm.mjs              # baixa pela Overpass
+ *   node scripts/cidade-osm.mjs recorte.osm  # lê um XML do OSM já baixado (Overpass ou API /map)
+ *
+ * Formato (little-endian), lido por src/lib/cidade.ts:
+ *   4 × float64 da caixa (oeste, sul, leste, norte), uint32 nº de prédios, uint32 nº de ruas;
+ *   prédio: uint8 altura (m), uint16 n, n × (uint16 x, uint16 y)  — maiores primeiro;
+ *   rua:    uint8 classe,     uint16 n, n × (uint16 x, uint16 y).
+ * x e y são a posição na caixa quantizada em 0..65535 (~3 cm num recorte de 2 km).
+ */
+import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
+
+// Caixa do bairro Campo Grande, Cariacica (relação OSM 1875571, consultada no Nominatim em 2026-12-18).
+export const BBOX = [-40.3953431, -20.3466078, -40.3772095, -20.336509];
+export const OUT = "public/cidade/cariacica-campo-grande.bin";
+
+// 0 principal, 1 secundária, 2 terciária, 3 local.
+const ROAD_CLASS = { motorway: 0, trunk: 0, primary: 0, secondary: 1, tertiary: 2, residential: 3, unclassified: 3, living_street: 3 };
+// Altura padrão por tipo de prédio quando o OSM não tem height nem building:levels. [ESTIMATIVA]: 3 m por andar.
+const DEFAULT_HEIGHT = { house: 6, residential: 9, apartments: 15, commercial: 10, retail: 8, industrial: 9, warehouse: 9, church: 14, school: 8, hospital: 12 };
+
+export function roadClass(highway = "") {
+  return ROAD_CLASS[highway.replace(/_link$/, "")];
+}
+
+export function buildingHeight(tags) {
+  const h = parseFloat(tags.height);
+  if (h > 0) return h;
+  const levels = parseFloat(tags["building:levels"]);
+  if (levels > 0) return levels * 3;
+  return DEFAULT_HEIGHT[tags.building] ?? 6;
+}
+
+const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/** XML do OSM → nós e vias com tags. */
+export function parseOsm(xml) {
+  const nodes = new Map();
+  for (const m of xml.matchAll(/<node id="(\d+)"[^>]*?\slat="([-\d.]+)"\s+lon="([-\d.]+)"/g)) nodes.set(m[1], [+m[3], +m[2]]);
+  const ways = [];
+  for (const m of xml.matchAll(/<way id="\d+"[^>]*>([\s\S]*?)<\/way>/g)) {
+    const refs = [...m[1].matchAll(/<nd ref="(\d+)"/g)].map((r) => r[1]);
+    const tags = Object.fromEntries([...m[1].matchAll(/<tag k="([^"]+)" v="([^"]*)"/g)].map((t) => [t[1], unescape(t[2])]));
+    ways.push({ refs, tags });
+  }
+  return { nodes, ways };
+}
+
+/** Prédios (só vias fechadas; multipolígono fica de fora) e ruas recortados na caixa. */
+export function extract({ nodes, ways }, [w, s, e, n] = BBOX) {
+  const inside = ([lon, lat]) => lon >= w && lon <= e && lat >= s && lat <= n;
+  const buildings = [];
+  const roads = [];
+  for (const way of ways) {
+    const pts = way.refs.map((r) => nodes.get(r));
+    if (pts.some((p) => !p)) continue;
+    if (way.tags.building && way.refs.length > 3 && way.refs[0] === way.refs.at(-1)) {
+      const ring = pts.slice(0, -1);
+      const c = [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
+      if (inside(c)) buildings.push({ h: buildingHeight(way.tags), pts: ring });
+    } else if (roadClass(way.tags.highway) !== undefined) {
+      // Pedaços contínuos dentro da caixa; o trecho que sai dela é cortado.
+      let run = [];
+      for (const p of [...pts, null]) {
+        if (p && inside(p)) run.push(p);
+        else {
+          if (run.length > 1) roads.push({ c: roadClass(way.tags.highway), pts: run });
+          run = [];
+        }
+      }
+    }
+  }
+  const area = (r) => Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0));
+  buildings.sort((a, b) => area(b.pts) - area(a.pts));
+  return { bbox: [w, s, e, n], buildings, roads };
+}
+
+export function encode({ bbox, buildings, roads }) {
+  const [w, s, e, n] = bbox;
+  const q = (v, a, b) => Math.min(65535, Math.max(0, Math.round(((v - a) / (b - a)) * 65535)));
+  const items = [...buildings.map((b) => [Math.min(255, Math.round(b.h)), b.pts]), ...roads.map((r) => [r.c, r.pts])];
+  const buf = Buffer.alloc(40 + items.reduce((a, [, pts]) => a + 3 + pts.length * 4, 0));
+  let o = 0;
+  for (const v of [w, s, e, n]) o = buf.writeDoubleLE(v, o);
+  o = buf.writeUInt32LE(buildings.length, o);
+  o = buf.writeUInt32LE(roads.length, o);
+  for (const [k, pts] of items) {
+    o = buf.writeUInt8(k, o);
+    o = buf.writeUInt16LE(pts.length, o);
+    for (const [lon, lat] of pts) {
+      o = buf.writeUInt16LE(q(lon, w, e), o);
+      o = buf.writeUInt16LE(q(lat, s, n), o);
+    }
+  }
+  return buf;
+}
+
+async function download([w, s, e, n]) {
+  const highways = "^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street)(_link)?$";
+  const query = `[out:xml][timeout:90];(way["building"](${s},${w},${n},${e});way["highway"~"${highways}"](${s},${w},${n},${e}););(._;>;);out body;`;
+  const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: new URLSearchParams({ data: query }) });
+  if (!res.ok) throw new Error(`Overpass respondeu ${res.status}`);
+  return res.text();
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const xml = process.argv[2] ? readFileSync(process.argv[2], "utf8") : await download(BBOX);
+  const city = extract(parseOsm(xml));
+  const bin = encode(city);
+  mkdirSync("public/cidade", { recursive: true });
+  writeFileSync(OUT, bin);
+  console.log(`${OUT}: ${city.buildings.length} prédios, ${city.roads.length} ruas, ${bin.length} bytes (${gzipSync(bin).length} com gzip)`);
+}
