@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { encode, extract, overtureBuildings, parseOsm } from "../../scripts/cidade-osm.mjs";
 import {
-  agentVertices, cidadeGeometry, decodeCidade, rede, spawnAgents, stepAgents, toLatLon, TRAIL, TRAIL_POINTS, viewProjection,
-  type Agente, type Cidade,
+  agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, spawnAgents, stepAgents,
+  toLatLon, toMeters, viewProjection, type Agente, type Cidade,
 } from "./cidade";
 
 const BOX: [number, number, number, number] = [-40.4, -20.35, -40.38, -20.33];
@@ -49,9 +49,16 @@ describe("cidade (OSM → binário → geometria)", () => {
     const [lat, lon] = toLatLon(back, g.size, g.lines[0], g.lines[1]);
     expect(Math.abs(lat - -20.34) * 110540).toBeLessThan(1);
     expect(Math.abs(lon - -40.39) * 104000).toBeLessThan(1);
-    // 4 lados × 3 arestas × 2 vértices × 3 números; 1 trecho de rua = 2 triângulos × 4 números.
-    expect(g.lines).toHaveLength(72);
-    expect(g.ribbons).toHaveLength(24);
+    // 4 lados × 3 arestas × 2 vértices × 4 números; paredes: 4 × 2 triângulos × 5 números;
+    // 1 trecho de rua = 2 calçadas + 1 asfalto, cada um 2 triângulos × 5 números.
+    expect(g.lines).toHaveLength(96);
+    expect(g.faces).toHaveLength(120);
+    expect(g.ribbons).toHaveLength(90);
+    const v = (i: number) => Array.from(g.ribbons.slice(i * 5, i * 5 + 5));
+    // Calçada esquerda da rua principal: de 8 m (borda do asfalto de 16 m) a 11 m do eixo, classe 0 + 10.
+    expect([v(0)[2], v(1)[2], v(0)[3]]).toEqual([11, 8, 10]);
+    // Asfalto por último, esticado meia largura (8 m) além de cada ponta do trecho.
+    expect([v(12)[2], v(13)[2], v(12)[3], v(12)[4]]).toEqual([8, -8, 0, -8]);
     expect(cidadeGeometry(back, 0).lines).toHaveLength(0);
   });
 
@@ -85,9 +92,9 @@ describe("simulação de veículos e pessoas", () => {
   });
 
   it("na ponta, o carro segue pela rua ligada; sem ligação, dá meia-volta", () => {
-    const car: Agente = { car: true, path: 0, s: net.paths[0].len - 1, dir: 1, v: 10, o: 0 };
-    const lone: Agente = { car: true, path: 2, s: net.paths[2].len - 1, dir: 1, v: 10, o: 0 };
-    const walker: Agente = { car: false, path: 0, s: net.paths[0].len - 0.2, dir: 1, v: 1, o: -9.5 };
+    const car: Agente = { car: true, t: 0, path: 0, s: net.paths[0].len - 1, dir: 1, v: 10, u: 10, o: 0 };
+    const lone: Agente = { car: true, t: 0, path: 2, s: net.paths[2].len - 1, dir: 1, v: 10, u: 10, o: 0 };
+    const walker: Agente = { car: false, t: 0, path: 0, s: net.paths[0].len - 0.2, dir: 1, v: 1, u: 1, o: -9.5 };
     stepAgents(net, [car, lone, walker], 0.5);
     expect(car).toMatchObject({ path: 1, dir: 1 });
     expect(car.s).toBeCloseTo(4, 3);
@@ -96,19 +103,16 @@ describe("simulação de veículos e pessoas", () => {
     expect(walker).toMatchObject({ path: 1, o: -4.5 }); // calçada da rua local, mesmo lado
   });
 
-  it("carro na mão direita com rastro; pessoa é um ponto", () => {
+  it("um ponto por agente: carro na mão direita, pessoa na calçada", () => {
     const v = agentVertices(net, [
-      { car: false, path: 1, s: 10, dir: 1, v: 1, o: 4.5 },
-      { car: true, path: 1, s: 100, dir: 1, v: 10, o: 0 },
+      { car: false, t: 0, path: 1, s: 10, dir: 1, v: 1, u: 1, o: 4.5 },
+      { car: true, t: 0, path: 1, s: 100, dir: 1, v: 10, u: 10, o: 0 },
+      { car: true, t: 0, path: 1, s: 100, dir: -1, v: 10, u: 10, o: 0 },
     ]);
-    expect(v).toHaveLength((1 + 1 + TRAIL_POINTS) * 4);
-    expect([v[0] < 0, v[2], v[3]]).toEqual([true, 1, 2]); // pessoa: calçada à esquerda (oeste)
-    // Carro indo para o norte: mão direita a leste (+x); frente forte, rastro apagando atrás.
-    const head = 4, tail = 4 + TRAIL_POINTS * 4;
-    expect(v[head]).toBeCloseTo(2.2, 1);
-    expect([v[head + 2], v[head + 3]]).toEqual([1, 0]);
-    expect(v[tail + 1] - v[head + 1]).toBeCloseTo(-TRAIL, 3);
-    expect(v[tail + 2]).toBeCloseTo(1 / (TRAIL_POINTS + 1), 5);
+    expect(v).toHaveLength(9);
+    expect([v[0] < 0, v[2]]).toEqual([true, 2]); // pessoa: calçada à esquerda (oeste) da rua que vai para o norte
+    expect([v[3], v[5]]).toEqual([expect.closeTo(2.2, 1), 0]); // para o norte: mão direita a leste, farol
+    expect([v[6], v[8]]).toEqual([expect.closeTo(-2.2, 1), 1]); // para o sul: a oeste, lanterna
   });
 
   it("sorteia agentes só em ruas que existem", () => {
@@ -117,4 +121,97 @@ describe("simulação de veículos e pessoas", () => {
     expect(people.every((p) => p.path >= 0 && p.path < 3 && p.s >= 0 && p.s <= net.paths[p.path].len)).toBe(true);
     expect(spawnAgents(rede({ ...c, roads: [] }), 10, true)).toHaveLength(0);
   });
+
+  it("fila: quem chega perto do da frente desacelera e não o atravessa", () => {
+    const front: Agente = { car: true, t: 1, path: 0, s: 300, dir: 1, v: 6, u: 6, o: 0 };
+    const back: Agente = { car: true, t: 0, path: 0, s: 290, dir: 1, v: 15, u: 15, o: 0 };
+    const other: Agente = { car: true, t: 0, path: 0, s: 295, dir: -1, v: 15, u: 15, o: 0 }; // contramão não entra na fila
+    for (let i = 0; i < 20; i++) stepAgents(net, [back, front, other], 0.1);
+    expect(back.s).toBeLessThan(front.s);
+    expect(back.u).toBeCloseTo(front.u * 0.9, 5);
+    expect(other.u).toBe(15);
+  });
+
+  it("com straight, na ponta segue pela rua mais reta", () => {
+    // Rua 0 do oeste ao centro; 1 do centro ao norte (curva); 2 do centro ao leste (reta).
+    const cross = rede({ ...c, roads: [
+      { c: 1, pts: new Uint16Array([0, 32768, 32768, 32768]) },
+      { c: 1, pts: new Uint16Array([32768, 32768, 32768, 65535]) },
+      { c: 1, pts: new Uint16Array([32768, 32768, 65535, 32768]) },
+    ] });
+    for (let i = 0; i < 10; i++) {
+      const bus: Agente = { car: true, t: 1, path: 0, s: cross.paths[0].len - 1, dir: 1, v: 10, u: 10, o: 0, straight: true };
+      stepAgents(cross, [bus], 0.5);
+      expect(bus.path).toBe(2);
+    }
+  });
+
+  it("ferrovia (classe 4) não entra na rede nem recebe agentes", () => {
+    const trem = rede({ ...c, roads: [{ c: 4, pts: new Uint16Array([0, 100, 65535, 100]) }] });
+    expect(trem.links.size).toBe(0);
+    expect(spawnAgents(trem, 10, true)).toHaveLength(0);
+    expect(nearestOnNet(trem, 0, 0)[0]).toBe(-1);
+  });
+
+  it("modelos: só perto da câmera; lanterna atrás do ônibus; pessoa com pernas e braços", () => {
+    const bus: Agente = { car: true, t: 1, path: 0, s: 200, dir: 1, v: 8, u: 8, o: 0 };
+    const walker: Agente = { car: false, t: 0, path: 0, s: 200, dir: 1, v: 1, u: 1, o: 4.5 };
+    const [lc, tc] = modelCapacity([bus, walker]);
+    const lines = new Float32Array(lc), tris = new Float32Array(tc);
+    const [x, y, hx, hy] = agentPose(net, bus);
+    expect([hx, hy]).toEqual([expect.closeTo(1, 5), 0]); // rua 0 vai para o leste
+    expect(y).toBeCloseTo(net.paths[0].pts[1] - 2.2, 3); // mão direita = sul
+    const [nl, nt] = modelVertices(net, [bus, walker], [x, y], lines, tris);
+    expect(nl * 4).toBe(lc);
+    expect(nt * 4).toBe(tc);
+    const lanternas = Array.from({ length: nt }, (_, i) => i).filter((i) => tris[i * 4 + 3] === 1);
+    expect(lanternas.length).toBeGreaterThan(0);
+    expect(lanternas.every((i) => tris[i * 4] < x - 5)).toBe(true);
+    const pessoa = Array.from({ length: nl }, (_, i) => lines[i * 4 + 3]).filter((k) => k === 1);
+    expect(pessoa).toHaveLength(modelCapacity([walker])[0] / 4); // tronco, cabeça, 2 pernas e 2 braços
+    expect(modelVertices(net, [bus, walker], [x + 5000, y], lines, tris)).toEqual([0, 0]);
+  });
 });
+
+describe("prédios sólidos, marcos e projeção", () => {
+  const ring = (pts: number[]) => ({ h: 9, pts: new Uint16Array(pts) });
+  const c: Cidade = {
+    bbox: BOX,
+    buildings: [ring([30000, 30000, 30000, 34000, 34000, 34000, 34000, 30000]), ring([50000, 50000, 52000, 50000, 52000, 52000, 50000, 52000])],
+    roads: [],
+  };
+
+  it("paredes de frente para fora, mesmo com contorno no sentido horário", () => {
+    const { faces, size } = cidadeGeometry(c);
+    expect(faces).toHaveLength(2 * 8 * 15); // 2 prédios × 8 triângulos
+    for (let t = 0; t < 16; t++) {
+      const v = (k: number) => [0, 1, 2].map((j) => faces[t * 15 + k * 5 + j]);
+      const [a, b, d] = [v(0), v(1), v(2)];
+      // Normal do triângulo pela ordem dos vértices (frente = anti-horário) e o vetor do centro do prédio até a parede.
+      const n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2])];
+      const q = t < 8 ? 32000 : 51000; // centro quantizado do 1º (horário) e do 2º prédio (anti-horário)
+      const out = [(a[0] + b[0]) / 2 - (q / 65535 - 0.5) * size[0], (a[1] + b[1]) / 2 - (q / 65535 - 0.5) * size[1]];
+      expect(n[0] * out[0] + n[1] * out[1]).toBeGreaterThan(0);
+    }
+  });
+
+  it("realça o prédio que contém o marco; marco fora de prédio fica sem realce", () => {
+    const size = cidadeGeometry(c).size;
+    const [lat, lon] = toLatLon(c, size, ((32000 / 65535) - 0.5) * size[0], ((32000 / 65535) - 0.5) * size[1]);
+    const inside = toMeters(c, size, lat, lon);
+    const g = cidadeGeometry(c, Infinity, [inside, [-0.3 * size[0], -0.3 * size[1]]]);
+    expect(g.markH).toEqual([9, 0]);
+    expect(g.lines[3]).toBe(1); // primeiro prédio: marcado
+    expect(g.lines[g.lines.length - 1]).toBe(0);
+    expect(g.faces[3]).toBeGreaterThan(2); // luz + 2 × marco
+  });
+
+  it("projeta o alvo da câmera no meio da tela e esconde o que está atrás", () => {
+    const m = viewProjection({ tx: 10, ty: 20, az: 0, el: 30, dist: 500 }, 1);
+    const [px, py, w] = project(m, 10, 20, 0)!;
+    expect([px, py]).toEqual([expect.closeTo(0.5, 5), expect.closeTo(0.5, 5)]);
+    expect(w).toBeCloseTo(500, 3);
+    expect(project(m, 10, -2000, 0)).toBeNull(); // atrás da câmera (ela olha para o norte)
+  });
+});
+
