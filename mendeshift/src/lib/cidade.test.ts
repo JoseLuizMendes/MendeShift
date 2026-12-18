@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encode, extract, overtureBuildings, parseOsm } from "../../scripts/cidade-osm.mjs";
 import {
   agentPose, agentVertices, cidadeGeometry, decodeCidade, earcut, modelCapacity, modelVertices, nearestOnNet, project, rede, ROOF, spawnAgents,
-  stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Cidade,
+  clearOverlaps, lightState, overlap, stepAgents, toLatLon, VEHICLE_LEN, VEHICLE_W, toMeters, viewProjection, type Agente, type Cidade,
 } from "./cidade";
 
 const BOX: [number, number, number, number] = [-40.4, -20.35, -40.38, -20.33];
@@ -50,17 +50,45 @@ describe("cidade (OSM → binário → geometria)", () => {
     expect(Math.abs(lat - -20.34) * 110540).toBeLessThan(1);
     expect(Math.abs(lon - -40.39) * 104000).toBeLessThan(1);
     // 4 lados × 3 arestas × 2 vértices × 4 números; paredes: 4 × 2 triângulos × 5 números + telhado: 2 triângulos;
-    // terreno + 1 trecho de rua (2 calçadas + 1 asfalto), cada um 2 triângulos × 5 números.
+    // terreno + 1 trecho de rua (2 calçadas + 1 asfalto), cada um 2 triângulos × 8 números.
     expect(g.lines).toHaveLength(96);
     expect(g.faces).toHaveLength(150);
-    expect(g.ribbons).toHaveLength(120);
-    const v = (i: number) => Array.from(g.ribbons.slice(i * 5, i * 5 + 5));
+    expect(g.ribbons).toHaveLength(192);
+    const v = (i: number) => Array.from(g.ribbons.slice(i * 8, i * 8 + 8));
     expect(v(0)[3]).toBe(-1); // terreno primeiro
     // Calçada esquerda da rua principal: de 8 m (borda do asfalto de 16 m) a 11 m do eixo, classe 0 + 10.
     expect([v(6)[2], v(7)[2], v(6)[3]]).toEqual([11, 8, 10]);
     // Asfalto por último, esticado meia largura (8 m) além de cada ponta do trecho.
     expect([v(18)[2], v(19)[2], v(18)[3], v(18)[4]]).toEqual([8, -8, 0, -8]);
+    expect(v(18).slice(5)).toEqual([1e4, 1e4, 0]); // pontas soltas: sem cruzamento; via 0
     expect(cidadeGeometry(back, 0).lines).toHaveLength(0);
+  });
+
+  it("chão das vias: meia-esquadria na emenda de grau 2 e distância até o cruzamento", () => {
+    const bbox = BOX;
+    // Via 0 de oeste ao centro, via 1 do centro ao norte (emenda de grau 2, curva de 90°); vias 2 e 3 fazem do
+    // ponto (0,0) do canto um cruzamento de grau 3 com a 0.
+    const g = cidadeGeometry({ bbox, buildings: [], roads: [
+      { c: 2, pts: new Uint16Array([0, 32768, 32768, 32768]) },
+      { c: 2, pts: new Uint16Array([32768, 32768, 32768, 65535]) },
+    ] }, 0, [], { sidewalks: false });
+    const vs = Array.from({ length: g.ribbons.length / 8 }, (_, i) => Array.from(g.ribbons.slice(i * 8, i * 8 + 8)));
+    const road0 = vs.filter((v) => v[7] === 0), road1 = vs.filter((v) => v[7] === 1);
+    // Na emenda, a ponta da via 0 e o início da via 1 caem nos mesmos dois pontos (sem fresta nem sobra).
+    const len0 = Math.max(...road0.map((v) => v[4]));
+    const key = (v: number[]) => `${v[0].toFixed(2)},${v[1].toFixed(2)}`;
+    expect(new Set(road0.filter((v) => v[4] === len0).map(key))).toEqual(new Set(road1.filter((v) => v[4] === 0).map(key)));
+
+    const t = cidadeGeometry({ bbox, buildings: [], roads: [
+      { c: 2, pts: new Uint16Array([0, 32768, 32768, 32768]) },
+      { c: 0, pts: new Uint16Array([32768, 0, 32768, 32768]) },
+      { c: 0, pts: new Uint16Array([32768, 32768, 32768, 65535]) },
+    ] }, 0, [], { sidewalks: false });
+    const r0 = Array.from({ length: t.ribbons.length / 8 }, (_, i) => Array.from(t.ribbons.slice(i * 8, i * 8 + 8))).filter((v) => v[7] === 0);
+    const far = r0.reduce((b, v) => (v[4] > b[4] ? v : b));
+    // Fim da via 0 no cruzamento: esticada 4,5 m; o cruzamento mede 8 m (meia avenida) + 3 m de calçada.
+    expect(far[6]).toBeCloseTo(-4.5 - 11, 3);
+    expect(far[5]).toBe(1e4);
   });
 
   it("a câmera põe o alvo no centro da tela", () => {
@@ -127,10 +155,71 @@ describe("simulação de veículos e pessoas", () => {
     const front: Agente = { car: true, t: 1, path: 0, s: 300, dir: 1, v: 6, u: 6, o: 0 };
     const back: Agente = { car: true, t: 0, path: 0, s: 290, dir: 1, v: 15, u: 15, o: 0 };
     const other: Agente = { car: true, t: 0, path: 0, s: 295, dir: -1, v: 15, u: 15, o: 0 }; // contramão não entra na fila
-    for (let i = 0; i < 20; i++) stepAgents(net, [back, front, other], 0.1);
-    expect(back.s).toBeLessThan(front.s);
-    expect(back.u).toBeCloseTo(front.u * 0.9, 5);
+    for (let i = 0; i < 40; i++) {
+      stepAgents(net, [back, front, other], 0.1);
+      expect(front.s - back.s - VEHICLE_LEN[1] / 2 - VEHICLE_LEN[0] / 2).toBeGreaterThan(2); // folga de ~2,5 m, nunca encosta
+    }
+    expect(back.u).toBeLessThan(back.v);
     expect(other.u).toBe(15);
+  });
+
+  it("entrada ocupada: o carro espera na ponta em vez de entrar em cima do outro", () => {
+    const parked: Agente = { car: true, t: 0, path: 1, s: 1, dir: 1, v: 0, u: 0, o: 0 };
+    const car: Agente = { car: true, t: 0, path: 0, s: net.paths[0].len - 0.5, dir: 1, v: 10, u: 10, o: 0 };
+    stepAgents(net, [parked, car], 0.5);
+    expect(car.path).toBe(0);
+    expect(car.u).toBe(0);
+  });
+
+  // Cruz de avenidas: semáforo no centro.
+  const cross = rede({ ...c, roads: [
+    { c: 0, pts: new Uint16Array([0, 32768, 32768, 32768]) },
+    { c: 0, pts: new Uint16Array([32768, 32768, 65535, 32768]) },
+    { c: 1, pts: new Uint16Array([32768, 0, 32768, 32768]) },
+    { c: 1, pts: new Uint16Array([32768, 32768, 32768, 65535]) },
+  ] });
+
+  it("semáforo vermelho: o carro para antes da faixa e segue no verde", () => {
+    expect(cross.lights).toHaveLength(1);
+    const l = cross.lights[0], len = cross.paths[0].len;
+    const car: Agente = { car: true, t: 0, path: 0, s: len - 50, dir: 1, v: 12, u: 12, o: 0 };
+    const [, , hx, hy] = agentPose(cross, car);
+    cross.clock = 0;
+    while (lightState(l, cross.clock, hx, hy) !== 2) cross.clock += 0.5; // começa no vermelho
+    for (let i = 0; i < 80; i++) {
+      stepAgents(cross, [car], 0.1);
+      if (lightState(l, cross.clock, hx, hy) === 2) expect(len - car.s).toBeGreaterThan(l.stop);
+    }
+    for (let i = 0; i < 300 && car.path === 0; i++) stepAgents(cross, [car], 0.1);
+    expect(car.path).not.toBe(0);
+  });
+
+  it("minutos de simulação sem ninguém atravessar ninguém", () => {
+    // Grade 5 × 5 de ruas (avenidas nas linhas pares), com semáforos nos cruzamentos.
+    const roads: Cidade["roads"] = [];
+    const at = (i: number) => Math.round((i * 65535) / 4);
+    for (let i = 0; i < 5; i++)
+      for (let j = 0; j < 4; j++) {
+        roads.push({ c: i % 2 ? 2 : 1, pts: new Uint16Array([at(j), at(i), at(j + 1), at(i)]) });
+        roads.push({ c: i % 2 ? 2 : 1, pts: new Uint16Array([at(i), at(j), at(i), at(j + 1)]) });
+      }
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const g = rede({ ...c, roads });
+    const agents = clearOverlaps(g, [...spawnAgents(g, 80, true, rand), ...spawnAgents(g, 120, false, rand)], undefined, rand);
+    let moved = 0;
+    const dim = (a: Agente): [number, number] => (a.car ? [VEHICLE_LEN[a.t], VEHICLE_W[a.t]] : [0.5, 0.5]);
+    for (let step = 0; step < 1800; step++) { // 3 min a 10 quadros/s
+      stepAgents(g, agents, 0.1, rand);
+      const poses = agents.map((a) => agentPose(g, a));
+      for (let i = 0; i < agents.length; i++)
+        for (let j = i + 1; j < agents.length; j++)
+          if (agents[i].car === agents[j].car && overlap(poses[i], poses[j], dim(agents[i]), dim(agents[j])))
+            throw new Error(`sobreposição no passo ${step}: ${JSON.stringify([agents[i], agents[j]])}`);
+      if (step >= 1200) moved += agents.filter((a) => a.car && a.u > 0.5).length;
+    }
+    // Sem travamento: no último minuto, a maioria dos carros anda.
+    expect(moved / 600 / agents.filter((a) => a.car).length).toBeGreaterThan(0.5);
   });
 
   it("com straight, na ponta segue pela rua mais reta", () => {
