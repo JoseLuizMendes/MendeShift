@@ -247,7 +247,7 @@ describe("prédios sólidos, marcos e projeção", () => {
     expect(g.markH).toEqual([9, 0]);
     expect(g.lines[3]).toBe(1); // primeiro prédio: marcado
     expect(g.lines[g.lines.length - 1]).toBe(0);
-    expect(g.faces[3] % 4).toBeGreaterThan(2); // luz + 2 × marco (+ 4 × cor)
+    expect(g.faces[3]).toBeGreaterThan(2); // luz + 2 × marco
   });
 
   it("projeta o alvo da câmera no meio da tela e esconde o que está atrás", () => {
