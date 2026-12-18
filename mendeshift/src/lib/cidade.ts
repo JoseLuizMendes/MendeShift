@@ -627,6 +627,56 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   return { size: [sx, sy] as const, lines, faces, ribbons, maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)) };
 }
 
+/**
+ * Linhas soltas que se movem, como no vídeo de referência (plano do Zeca, 2026-12-18), e os semáforos em 3D. Pares de
+ * vértices (LINES): x, y, z, tipo, fase, a, b. Tipos: 0 traço "//" ao lado das avenidas; 1 régua vertical (com marcas
+ * de 3 m) nos prédios mais altos; 2 traço horizontal no ar, que corre no rumo (a, b); 3 marca que sobe a régua até a
+ * altura a; 4 foco do semáforo (fase: defasagem; a: 0 no eixo que abre primeiro, CYCLE/2 no outro, como `lightState`);
+ * 5 poste e braço do semáforo. [ESTIMATIVA] posição e quantidade das linhas: composição, não dado.
+ */
+export function decoVertices(c: Cidade, net: Rede, rand = Math.random): Float32Array {
+  const { sx, sy, X, Y } = metros(c);
+  const v: number[] = [];
+  const seg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, k: number, f: number, a = 0, b = 0) =>
+    v.push(x0, y0, z0, k, f, a, b, x1, y1, z1, k, f, a, b);
+  net.paths.forEach((p) => {
+    if (p.cls > 1) return;
+    const off = ROAD_WIDTH[p.cls] / 2 + SIDEWALK + 1.5;
+    for (let s = 30, i = 0; s + 3 < p.len; s += 60, i++)
+      for (const j of [0, 1]) {
+        const side = i % 2 ? 1 : -1;
+        const [x0, y0] = pose(p, s + j * 1.4 - 0.7, off * side), [x1, y1] = pose(p, s + j * 1.4 + 0.7, off * side);
+        seg(x0, y0, 0.8, x1, y1, 3.4, 0, s / 60);
+      }
+  });
+  const tall = c.buildings.map((b, i) => [b.h, i]).filter(([h]) => h >= 12).sort((a, b) => b[0] - a[0]).slice(0, 24);
+  for (const [h, i] of tall) {
+    const pts = c.buildings[i].pts, x = X(pts[0]) + 1.5, y = Y(pts[1]) + 1.5, top = h + 8;
+    seg(x, y, 0, x, y, top, 1, rand());
+    for (let z = 3; z < top; z += 3) seg(x, y, z, x + (z % 15 ? 0.8 : 2), y, z, 1, rand());
+    seg(x, y, 0, x + 3, y, 0, 3, rand(), top);
+  }
+  for (let i = 0; i < 40; i++) {
+    const x = (rand() - 0.5) * sx * 0.8, y = (rand() - 0.5) * sy * 0.8, z = 30 + rand() * 110, l = 40 + rand() * 120;
+    const [a, b] = rand() < 0.5 ? [1, 0] : [0, 1];
+    seg(x, y, z, x + a * l, y + b * l, z, 2, rand(), a, b);
+  }
+  for (const l of net.lights)
+    for (const { path, end } of l.arms) {
+      const p = net.paths[path], [, , dx, dy] = pose(p, end ? p.len : 0, 0);
+      const [ax, ay] = end ? [-dx, -dy] : [dx, dy]; // do nó para dentro da via
+      const [hx, hy] = [-ax, -ay], [rx, ry] = [hy, -hx]; // quem chega: rumo e a mão direita
+      const half = ROAD_WIDTH[p.cls] / 2;
+      const bx = l.x + ax * l.stop, by = l.y + ay * l.stop;
+      const [px, py] = [bx + rx * (half + 1), by + ry * (half + 1)], [mx, my] = [bx + rx * LANE, by + ry * LANE];
+      const axis = Math.abs(hx * l.ax + hy * l.ay) > Math.SQRT1_2 ? 0 : CYCLE / 2;
+      seg(px, py, 0, px, py, 5.4, 5, 0);
+      seg(px, py, 5.4, mx, my, 5.4, 5, 0);
+      for (const o of [-0.12, 0.12]) seg(mx + hx * o, my + hy * o, 4.4, mx + hx * o, my + hy * o, 5.3, 4, l.off, axis);
+    }
+  return new Float32Array(v);
+}
+
 /** Câmera em órbita: alvo no chão, azimute e elevação em graus, distância em metros. */
 export type Orbita = { tx: number; ty: number; az: number; el: number; dist: number };
 
