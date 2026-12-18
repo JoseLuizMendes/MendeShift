@@ -40,6 +40,11 @@ export default async function AiExplorationPage({ params }: Props) {
     { id: "wardrobe", title: t("lab_wardrobe"), alt: "", src: "/portfolio/studio-developer.webp", ratio: 7752 / 4327,
       shader: { position: 0.76, wardrobeSrc: "/portfolio/studio-founder.webp" },
       link: { href: localeHref("/#about", locale), label: t("lab_open_studio") } },
+    // Pôster = último quadro do passeio da cena, capturado em 2560×1440.
+    { id: "cariacica", title: t("lab_city"), alt: t("lab_city_alt"), src: "/portfolio/lab/cariacica.webp", ratio: 16 / 9,
+      cidade: { src: "/cidade/cariacica-campo-grande.bin", labels: {
+        sector: t("lab_city_sector"), time: t("lab_city_time"), coords: t("lab_city_coords"), fps: "FPS",
+        credit: "© OpenStreetMap contributors", aria: t("lab_city_alt") } } },
   ];
 
   return (
@@ -59,6 +64,7 @@ export default async function AiExplorationPage({ params }: Props) {
           prev: t("lab_previous_image"),
           next: t("lab_next_image"),
           kicker: "R&D / ./lab",
+          city: t("lab_city_nav"),
         }}
       />
     </main>
