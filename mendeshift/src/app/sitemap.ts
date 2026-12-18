@@ -3,6 +3,7 @@ import type { MetadataRoute } from "next";
 import { getAlternateBlogSlug, getBlogPosts } from "@/lib/blog";
 import { localizedUrl } from "@/lib/metadata";
 import { projects } from "@/lib/projects";
+import { LAB_PASTAS } from "@/lib/lab-pastas";
 
 /**
  * Sitemap de todas as rotas × locales.
@@ -18,6 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/blog", priority: 0.7, changeFrequency: "weekly" as const },
     { path: "/experience", priority: 0.5, changeFrequency: "yearly" as const },
     { path: "/ai-exploration", priority: 0.6, changeFrequency: "monthly" as const },
+    ...LAB_PASTAS.map(({ slug }) => ({ path: `/ai-exploration/${slug}`, priority: 0.5, changeFrequency: "monthly" as const })),
     { path: "/privacidade", priority: 0.2, changeFrequency: "yearly" as const },
     ...projects.map((project) => ({
       path: `/projetos/${project.slug}`,
