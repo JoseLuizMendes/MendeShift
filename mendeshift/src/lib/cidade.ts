@@ -29,8 +29,10 @@ export function decodeCidade(buffer: ArrayBuffer): Cidade {
   return { bbox, buildings, roads };
 }
 
-/** Largura da faixa de brilho por classe de rua, em metros. */
-export const ROAD_WIDTH = [16, 12, 9, 6];
+/** Largura do asfalto por classe de rua, em metros; a classe 4 é a ferrovia (dois trilhos). [ESTIMATIVA] */
+export const ROAD_WIDTH = [16, 12, 9, 6, 2.4];
+/** Largura da calçada de cada lado, em metros (as pessoas andam no meio dela). */
+export const SIDEWALK = 3;
 
 /** Tamanho da caixa em metros e conversão da posição quantizada para metros (centro = 0). */
 function metros(c: Cidade) {
@@ -68,16 +70,26 @@ export function rede(c: Cidade): Rede {
     }
     const key = (j: number) => pts[j * 2] * 65536 + pts[j * 2 + 1];
     ends.push([key(0), key(k - 1)]);
-    for (const [kk, start] of [[key(0), true], [key(k - 1), false]] as const) links.set(kk, [...(links.get(kk) ?? []), [i, start]]);
+    // Ferrovia (classe 4) só é desenhada: não entra na rede.
+    if (cls < 4) for (const [kk, start] of [[key(0), true], [key(k - 1), false]] as const) links.set(kk, [...(links.get(kk) ?? []), [i, start]]);
     return { pts: xy, cum, len: cum[k - 1], cls };
   });
   return { paths, links, ends };
 }
 
-/** Agente da simulação: carro (faixa da direita) ou pessoa (calçada). `s` em metros ao longo da rua. */
-export type Agente = { car: boolean; path: number; s: number; dir: 1 | -1; v: number; o: number };
+/**
+ * Agente da simulação: veículo (faixa da direita) ou pessoa (calçada). `s` em metros ao longo da rua.
+ * t: tipo do veículo (0 carro, 1 ônibus, 2 moto). v: velocidade própria; u: a do quadro, depois da fila (m/s).
+ * straight: na ponta da rua segue a mais reta (o ônibus que a câmera acompanha).
+ */
+export type Agente = { car: boolean; t: number; path: number; s: number; dir: 1 | -1; v: number; u: number; o: number; straight?: boolean };
 
-/** Carros preferem as vias principais; pessoas, as ruas locais. Velocidade em m/s. [ESTIMATIVA] */
+/** Comprimento de cada tipo de veículo, em metros. [ESTIMATIVA] medidas típicas. */
+export const VEHICLE_LEN = [4.4, 12, 2];
+/** Distância do centro da rua ao centro da faixa da direita, em metros. */
+const LANE = 2.2;
+
+/** Veículos preferem as vias principais; pessoas, as ruas locais. Ônibus só nas principais. Velocidade em m/s. [ESTIMATIVA] */
 export function spawnAgents(net: Rede, n: number, car: boolean, rand = Math.random): Agente[] {
   const usable = net.paths.map((p, i) => [i, p.len * (car ? [1, 0.8, 0.5, 0.15] : [0.2, 0.4, 0.8, 1])[p.cls]] as const).filter(([, w]) => w > 0);
   const total = usable.reduce((a, [, w]) => a + w, 0);
@@ -85,31 +97,64 @@ export function spawnAgents(net: Rede, n: number, car: boolean, rand = Math.rand
     let r = rand() * total;
     const [path] = usable.find(([, w]) => (r -= w) <= 0) ?? usable[usable.length - 1];
     const p = net.paths[path];
+    const k = rand();
+    const t = car ? (p.cls <= 1 && k < 0.1 ? 1 : k > 0.75 ? 2 : 0) : 0;
+    const v = car ? (8 + rand() * 8) * [1.3, 1.15, 1, 0.8][p.cls] * (t === 1 ? 0.7 : 1) : 1 + rand() * 0.8;
     return {
-      car, path, s: rand() * p.len, dir: rand() < 0.5 ? 1 : -1,
-      v: car ? (8 + rand() * 8) * [1.3, 1.15, 1, 0.8][p.cls] : 1 + rand() * 0.8,
-      o: car ? 0 : (rand() < 0.5 ? -1 : 1) * (ROAD_WIDTH[p.cls] / 2 + 1.5),
+      car, t, path, s: rand() * p.len, dir: rand() < 0.5 ? 1 : -1, v, u: v,
+      o: car ? 0 : (rand() < 0.5 ? -1 : 1) * (ROAD_WIDTH[p.cls] / 2 + SIDEWALK / 2),
     };
   });
 }
 
-/** Avança `dt` segundos. Na ponta da rua, segue por uma rua ligada ao acaso; sem ligação, dá meia-volta. */
+/** Direção de marcha (unitária) na ponta `s` da rua, no sentido `dir`. */
+function heading(p: Rede["paths"][number], s: number, dir: number): [number, number] {
+  const [, , dx, dy] = pose(p, s, 0);
+  return [dx * dir, dy * dir];
+}
+
+/**
+ * Avança `dt` segundos. Fila por rua e sentido: quem chega perto do veículo da frente anda um pouco mais
+ * devagar que ele, então ninguém atravessa ninguém. Na ponta da rua, segue por uma rua ligada ao acaso
+ * (ou a mais reta, com `straight`); sem ligação, dá meia-volta.
+ */
 export function stepAgents(net: Rede, agents: Agente[], dt: number, rand = Math.random) {
+  const lanes = new Map<number, Agente[]>();
   for (const a of agents) {
-    a.s += a.dir * a.v * dt;
+    a.u = a.v;
+    if (!a.car) continue;
+    const k = a.path * 2 + (a.dir > 0 ? 1 : 0);
+    const lane = lanes.get(k);
+    if (lane) lane.push(a);
+    else lanes.set(k, [a]);
+  }
+  for (const lane of lanes.values()) {
+    lane.sort((p, q) => (q.s - p.s) * p.dir); // da frente para trás
+    for (let i = 1; i < lane.length; i++) {
+      const f = lane[i - 1], a = lane[i];
+      if (Math.abs(f.s - a.s) < (VEHICLE_LEN[f.t] + VEHICLE_LEN[a.t]) / 2 + 4) a.u = Math.min(a.u, f.u * 0.9);
+    }
+  }
+  for (const a of agents) {
+    a.s += a.dir * a.u * dt;
     const p = net.paths[a.path];
     if (a.s >= 0 && a.s <= p.len) continue;
     const atEnd = a.s > p.len;
     const extra = Math.min(atEnd ? a.s - p.len : -a.s, p.len);
     const options = (net.links.get(net.ends[a.path][atEnd ? 1 : 0]) ?? []).filter(([q]) => q !== a.path);
     if (options.length) {
-      const [q, start] = options[Math.floor(rand() * options.length)];
+      let [q, start] = options[Math.floor(rand() * options.length)];
+      if (a.straight) {
+        const [hx, hy] = heading(p, atEnd ? p.len : 0, a.dir);
+        const turn = ([o, st]: [number, boolean]) => { const [x, y] = heading(net.paths[o], st ? 0 : net.paths[o].len, st ? 1 : -1); return hx * x + hy * y; };
+        [q, start] = options.reduce((b, o) => (turn(o) > turn(b) ? o : b));
+      }
       const np = net.paths[q];
       a.path = q;
       a.dir = start ? 1 : -1;
       a.s = Math.min(start ? extra : np.len - extra, np.len);
       a.s = Math.max(0, a.s);
-      if (!a.car) a.o = Math.sign(a.o || 1) * (ROAD_WIDTH[np.cls] / 2 + 1.5);
+      if (!a.car) a.o = Math.sign(a.o || 1) * (ROAD_WIDTH[np.cls] / 2 + SIDEWALK / 2);
     } else {
       a.dir = a.dir === 1 ? -1 : 1;
       a.s = atEnd ? p.len - extra : extra;
@@ -117,81 +162,232 @@ export function stepAgents(net: Rede, agents: Agente[], dt: number, rand = Math.
   }
 }
 
-/** Ponto a `s` metros na rua, deslocado `o` metros para a esquerda do sentido da rua. */
-function pointAt(p: Rede["paths"][number], s: number, o: number): [number, number] {
+/** Ponto a `s` metros na rua, deslocado `o` metros para a esquerda do sentido da rua, e o sentido (dx, dy). */
+function pose(p: Rede["paths"][number], s: number, o: number): [number, number, number, number] {
   let lo = 0, hi = p.cum.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p.cum[m] <= s) lo = m; else hi = m; }
   const seg = p.cum[hi] - p.cum[lo] || 1;
   const t = Math.min(1, Math.max(0, (s - p.cum[lo]) / seg));
   const dx = (p.pts[hi * 2] - p.pts[lo * 2]) / seg, dy = (p.pts[hi * 2 + 1] - p.pts[lo * 2 + 1]) / seg;
-  return [p.pts[lo * 2] + dx * seg * t - dy * o, p.pts[lo * 2 + 1] + dy * seg * t + dx * o];
+  return [p.pts[lo * 2] + dx * seg * t - dy * o, p.pts[lo * 2 + 1] + dy * seg * t + dx * o, dx, dy];
 }
 
-/** Rastro do carro, em metros, e quantos pontos ele tem atrás da frente. */
-export const TRAIL = 24;
-export const TRAIL_POINTS = 4;
+/** Posição do agente (faixa da direita ou calçada) e direção de marcha. */
+export function agentPose(net: Rede, a: Agente): [number, number, number, number] {
+  const [x, y, dx, dy] = pose(net.paths[a.path], a.s, a.car ? -a.dir * LANE : a.o); // Brasil: mão direita
+  return [x, y, dx * a.dir, dy * a.dir];
+}
+
+/** Rua (até a classe `maxCls`) com o vértice mais perto do ponto: [rua, metros ao longo dela]; -1 se não há. */
+export function nearestOnNet(net: Rede, x: number, y: number, maxCls = 3): [number, number] {
+  let best: [number, number] = [-1, 0], bd = Infinity;
+  net.paths.forEach((p, i) => {
+    if (p.cls > maxCls) return;
+    for (let j = 0; j < p.cum.length; j++) {
+      const d = Math.hypot(p.pts[j * 2] - x, p.pts[j * 2 + 1] - y);
+      if (d < bd) { bd = d; best = [i, p.cum[j]]; }
+    }
+  });
+  return best;
+}
 
 /**
- * Pontos (x, y, intensidade, tipo) para desenhar. Carro = cometa: a frente (intensidade 1) e o rastro
- * apagando; tipo 0 farol (branco), 1 lanterna (vermelho, sentido contrário ao da rua). Pessoa = um ponto, tipo 2.
+ * Luzes vistas do alto, um ponto nítido por agente (x, y, tipo): tipo 0 farol (branco, no sentido da rua),
+ * 1 lanterna (vermelho, no sentido contrário), 2 pessoa. Sem rastro: nada borra quando a câmera anda.
  */
-export function agentVertices(net: Rede, agents: Agente[], out = new Float32Array(agents.reduce((a, g) => a + (g.car ? 1 + TRAIL_POINTS : 1) * 4, 0))) {
-  let i = 0;
-  for (const a of agents) {
-    const p = net.paths[a.path];
-    const kind = a.car ? (a.dir === 1 ? 0 : 1) : 2;
-    const o = a.car ? -a.dir * 2.2 : a.o; // Brasil: mão direita
-    for (let j = 0; j <= (a.car ? TRAIL_POINTS : 0); j++) {
-      const [x, y] = pointAt(p, Math.min(p.len, Math.max(0, a.s - (a.dir * TRAIL * j) / TRAIL_POINTS)), o);
-      out.set([x, y, 1 - j / (TRAIL_POINTS + 1), kind], i);
-      i += 4;
-    }
-  }
+export function agentVertices(net: Rede, agents: Agente[], out = new Float32Array(agents.length * 3)) {
+  agents.forEach((a, i) => {
+    const [x, y] = agentPose(net, a);
+    out[i * 3] = x;
+    out[i * 3 + 1] = y;
+    out[i * 3 + 2] = a.car ? (a.dir === 1 ? 0 : 1) : 2;
+  });
   return out;
 }
 
 /**
- * Geometria em metros, centrada na caixa (x leste, y norte, z para cima).
- * lines: pares de vértices (x, y, z) das arestas dos prédios.
- * ribbons: triângulos (x, y, lado -1..1, classe) das faixas das ruas, no chão.
+ * Peças dos modelos no referencial do veículo (x para a frente, y para a esquerda, z para cima), em metros.
+ * caixas: x0 x1 y0 y1 z0 z1 (arestas + faces escuras); aros: centro x y z e raio, no plano x-z (rodas);
+ * cabeca: centro e raio (dois aros cruzados); luzes: x, y0, y1, z0, z1, tipo (1 lanterna, 2 farol). [ESTIMATIVA]
  */
-export function cidadeGeometry(c: Cidade, maxBuildings = Infinity) {
-  const { sx, sy, X, Y } = metros(c);
+type Peca = {
+  caixas?: number[][]; aros?: number[][]; cabeca?: number[]; linhas?: number[][]; luzes?: number[][];
+};
+const PECAS: Peca[] = [
+  { // carro
+    caixas: [[-2.2, 2.2, -0.9, 0.9, 0.35, 0.95], [-1.25, 0.8, -0.8, 0.8, 0.95, 1.45]],
+    aros: [[1.35, 0.92, 0.33, 0.33], [1.35, -0.92, 0.33, 0.33], [-1.35, 0.92, 0.33, 0.33], [-1.35, -0.92, 0.33, 0.33]],
+    luzes: [[-2.21, 0.5, 0.85, 0.62, 0.84, 1], [-2.21, -0.85, -0.5, 0.62, 0.84, 1], [2.21, 0.5, 0.85, 0.6, 0.76, 2], [2.21, -0.85, -0.5, 0.6, 0.76, 2]],
+  },
+  { // ônibus: caixa, faixa das janelas e lanternas grandes
+    caixas: [[-6, 6, -1.25, 1.25, 0.4, 3.2]],
+    aros: [[4, 1.27, 0.5, 0.5], [4, -1.27, 0.5, 0.5], [-3.8, 1.27, 0.5, 0.5], [-3.8, -1.27, 0.5, 0.5]],
+    linhas: [1.7, 2.8].flatMap((z) => [[-6, 1.26, z, 6, 1.26, z], [-6, -1.26, z, 6, -1.26, z], [-6.01, -1.1, z, -6.01, 1.1, z]]),
+    luzes: [[-6.02, 0.5, 1.1, 0.7, 1.5, 1], [-6.02, -1.1, -0.5, 0.7, 1.5, 1], [6.02, 0.6, 1.05, 0.6, 0.85, 2], [6.02, -1.05, -0.6, 0.6, 0.85, 2]],
+  },
+  { // moto com piloto: rodas, quadro, guidão, tronco, cabeça (capacete), pernas e braços
+    caixas: [[-0.3, 0.1, -0.2, 0.2, 0.85, 1.45]],
+    aros: [[0.65, 0, 0.32, 0.32], [-0.65, 0, 0.32, 0.32]],
+    cabeca: [-0.05, 0, 1.63, 0.15],
+    linhas: [
+      [-0.65, 0, 0.32, -0.2, 0, 0.8], [-0.2, 0, 0.8, 0.45, 0, 0.95], [0.45, 0, 0.95, 0.65, 0, 0.32], [0.45, -0.3, 1.02, 0.45, 0.3, 1.02],
+      ...[1, -1].flatMap((y) => [[-0.1, 0.17 * y, 0.85, 0.25, 0.22 * y, 0.7], [0.25, 0.22 * y, 0.7, 0.05, 0.22 * y, 0.4], [0.05, 0.2 * y, 1.4, 0.43, 0.28 * y, 1.02]]),
+    ],
+    luzes: [[-0.92, -0.08, 0.08, 0.62, 0.74, 1], [0.86, -0.07, 0.07, 0.85, 0.97, 2]],
+  },
+  { caixas: [[-0.1, 0.1, -0.18, 0.18, 0.9, 1.45]], cabeca: [0, 0, 1.62, 0.12] }, // pessoa (pernas e braços mudam a cada passo)
+];
 
-  const buildings = c.buildings.slice(0, maxBuildings);
-  const lines = new Float32Array(buildings.reduce((a, b) => a + b.pts.length * 9, 0));
-  let o = 0;
-  let maxH = 1;
-  const push = (...xyz: number[]) => { lines.set(xyz, o); o += xyz.length; };
-  for (const { h, pts } of buildings) {
-    maxH = Math.max(maxH, h);
-    const k = pts.length / 2;
-    for (let i = 0; i < k; i++) {
-      const x0 = X(pts[i * 2]), y0 = Y(pts[i * 2 + 1]);
-      const j = (i + 1) % k;
-      const x1 = X(pts[j * 2]), y1 = Y(pts[j * 2 + 1]);
-      push(x0, y0, 0, x1, y1, 0); // base
-      push(x0, y0, h, x1, y1, h); // topo
-      push(x0, y0, 0, x0, y0, h); // quina
+/** Peça → segmentos (x, y, z por ponta) e triângulos (x, y, z, tipo 0 corpo | 1 lanterna | 2 farol), no referencial local. */
+function compila({ caixas = [], aros = [], cabeca, linhas = [], luzes = [] }: Peca) {
+  const segs: number[] = [], tris: number[] = [];
+  const aro = (x: number, y: number, z: number, r: number, plano: "xz" | "yz", n: number) => {
+    for (let i = 0; i < n; i++) for (const k of [i, i + 1]) {
+      const c = Math.cos((k / n) * 2 * Math.PI) * r, z1 = z + Math.sin((k / n) * 2 * Math.PI) * r;
+      segs.push(plano === "xz" ? x + c : x, plano === "xz" ? y : y + c, z1);
+    }
+  };
+  for (const [x0, x1, y0, y1, z0, z1] of caixas) {
+    const v = (i: number) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
+    for (const [a, b] of [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]]) segs.push(...v(a), ...v(b));
+    for (const [a, b, c, d] of [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]) {
+      for (const i of [a, b, c, a, c, d]) tris.push(...v(i), 0);
     }
   }
+  for (const [x, y, z, r] of aros) aro(x, y, z, r, "xz", 8);
+  if (cabeca) { const [x, y, z, r] = cabeca; aro(x, y, z, r, "xz", 6); aro(x, y, z, r, "yz", 6); }
+  for (const l of linhas) segs.push(...l);
+  for (const [x, y0, y1, z0, z1, k] of luzes) tris.push(x, y0, z0, k, x, y1, z0, k, x, y1, z1, k, x, y0, z0, k, x, y1, z1, k, x, y0, z1, k);
+  return { segs: new Float32Array(segs), tris: new Float32Array(tris) };
+}
+const MODELOS = PECAS.map(compila);
+/** Pontas dos 4 segmentos móveis da pessoa (2 pernas, 2 braços). */
+const LIMBS = 8;
 
-  const segs = c.roads.reduce((a, r) => a + r.pts.length / 2 - 1, 0);
-  const ribbons = new Float32Array(segs * 24);
-  o = 0;
+/** Até onde da câmera (m) os modelos são montados; mais longe, só os pontos de luz aparecem. */
+export const MODEL_RANGE = { vehicle: 700, person: 250 };
+
+/** Tamanho dos buffers dos modelos (floats de linhas, floats de triângulos) com todos os agentes perto. */
+export function modelCapacity(agents: Agente[]): [number, number] {
+  return agents.reduce(([l, t], a) => {
+    const m = MODELOS[a.car ? a.t : 3];
+    return [l + (m.segs.length / 3 + (a.car ? 0 : LIMBS)) * 4, t + m.tris.length];
+  }, [0, 0]);
+}
+
+/**
+ * Modelos 3D dos agentes perto da câmera (`eye`, no chão), no espaço da cena.
+ * lines: (x, y, z, 0 veículo | 1 pessoa) por ponta; tris: (x, y, z, tipo). Devolve quantos vértices de cada.
+ */
+export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number, number], lines: Float32Array, tris: Float32Array): [number, number] {
+  let nl = 0, nt = 0;
+  for (const a of agents) {
+    const [x, y, hx, hy] = agentPose(net, a);
+    if (Math.hypot(x - eye[0], y - eye[1]) > (a.car ? MODEL_RANGE.vehicle : MODEL_RANGE.person)) continue;
+    const put = (lx: number, ly: number, lz: number, k: number, out: Float32Array, o: number) => {
+      out[o] = x + lx * hx - ly * hy;
+      out[o + 1] = y + lx * hy + ly * hx;
+      out[o + 2] = lz;
+      out[o + 3] = k;
+    };
+    const { segs, tris: t } = MODELOS[a.car ? a.t : 3];
+    const kind = a.car ? 0 : 1;
+    for (let i = 0; i < segs.length; i += 3, nl++) put(segs[i], segs[i + 1], segs[i + 2], kind, lines, nl * 4);
+    for (let i = 0; i < t.length; i += 4, nt++) put(t[i], t[i + 1], t[i + 2], t[i + 3], tris, nt * 4);
+    if (a.car) continue;
+    // Passada de ~1,4 m: pernas e braços balançam em oposição.
+    const w = Math.sin(a.s * 4.5) * 0.28;
+    for (const side of [1, -1]) {
+      put(0, 0.09 * side, 0.9, 1, lines, nl++ * 4);
+      put(w * side, 0.11 * side, 0.02, 1, lines, nl++ * 4);
+      put(0, 0.2 * side, 1.4, 1, lines, nl++ * 4);
+      put(-w * side * 0.7, 0.24 * side, 0.95, 1, lines, nl++ * 4);
+    }
+  }
+  return [nl, nt];
+}
+
+/** O polígono (em metros) contém o ponto? */
+function contains(xy: [number, number][], x: number, y: number) {
+  let c = false;
+  for (let i = 0, j = xy.length - 1; i < xy.length; j = i++) {
+    const [xi, yi] = xy[i], [xj, yj] = xy[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** Luz do sol vinda do norte-nordeste (hemisfério sul), no plano. */
+const SUN = [0.45, 0.89];
+
+/**
+ * Geometria em metros, centrada na caixa (x leste, y norte, z para cima).
+ * lines: pares de vértices (x, y, z, marco 0|1) das arestas dos prédios.
+ * faces: triângulos das paredes (x, y, z, luz + 2 × marco, u); u = metros ao longo do contorno (janelas).
+ *   Sem telhado: visto de cima ele some no fundo escuro; o lado de dentro das paredes sai mais escuro.
+ * ribbons: triângulos (x, y, metros do eixo, classe, metros ao longo da rua) do chão das ruas. Primeiro as calçadas
+ *   (classe + 10), depois o asfalto da via menor para a maior: desenhado nessa ordem, o asfalto cobre a calçada e a via
+ *   principal cobre a menor no cruzamento. Classe 4 (ferrovia) sem calçada. Cada trecho passa da ponta meia largura do
+ *   asfalto: cobre a emenda das curvas.
+ * marks: pontos (m) dos marcos; o prédio que contém cada um sai realçado e `markH` dá a altura dele (0 sem prédio).
+ */
+export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readonly (readonly [number, number])[] = []) {
+  const { sx, sy, X, Y } = metros(c);
+
+  const buildings = c.buildings.slice(0, maxBuildings).map(({ h, pts }) => {
+    const xy = Array.from({ length: pts.length / 2 }, (_, i) => [X(pts[i * 2]), Y(pts[i * 2 + 1])] as [number, number]);
+    // Anti-horário visto de cima: as paredes ficam de frente para fora (gl_FrontFacing).
+    const area = xy.reduce((a, [x0, y0], i) => { const [x1, y1] = xy[(i + 1) % xy.length]; return a + x0 * y1 - x1 * y0; }, 0);
+    return { h, xy: area < 0 ? xy.reverse() : xy };
+  });
+  const marked = marks.map(([x, y]) => buildings.findIndex(({ xy }) => contains(xy, x, y)));
+
+  const edges = buildings.reduce((a, b) => a + b.xy.length, 0);
+  const lines = new Float32Array(edges * 24);
+  const faces = new Float32Array(edges * 30);
+  let o = 0, f = 0;
+  let maxH = 1;
+  buildings.forEach(({ h, xy }, b) => {
+    maxH = Math.max(maxH, h);
+    const flag = marked.includes(b) ? 1 : 0;
+    let u = (b * 7.31) % 40; // cada prédio começa as janelas num ponto diferente
+    xy.forEach(([x0, y0], i) => {
+      const [x1, y1] = xy[(i + 1) % xy.length];
+      lines.set([x0, y0, 0, flag, x1, y1, 0, flag, x0, y0, h, flag, x1, y1, h, flag, x0, y0, 0, flag, x0, y0, h, flag], o); // base, topo, quina
+      o += 24;
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+      const light = Math.min(0.999, 0.5 + 0.5 * (((y1 - y0) / len) * SUN[0] - ((x1 - x0) / len) * SUN[1]));
+      const w = light + 2 * flag;
+      const a = [x0, y0, 0, w, u], bb = [x1, y1, 0, w, u + len], cc = [x1, y1, h, w, u + len], d = [x0, y0, h, w, u];
+      faces.set([...a, ...bb, ...cc, ...a, ...cc, ...d], f);
+      f += 30;
+      u += len;
+    });
+  });
+
+  const walks: number[] = [], asphalt: number[][] = [[], [], [], [], []];
   for (const { c: cls, pts } of c.roads) {
     const half = ROAD_WIDTH[cls] / 2;
+    let along = 0;
     for (let i = 0; i + 3 < pts.length; i += 2) {
       const x0 = X(pts[i]), y0 = Y(pts[i + 1]), x1 = X(pts[i + 2]), y1 = Y(pts[i + 3]);
       const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-      const nx = (-(y1 - y0) / len) * half, ny = ((x1 - x0) / len) * half;
-      const a = [x0 + nx, y0 + ny, 1, cls], b = [x0 - nx, y0 - ny, -1, cls];
-      const d = [x1 + nx, y1 + ny, 1, cls], f = [x1 - nx, y1 - ny, -1, cls];
-      ribbons.set([...a, ...b, ...d, ...d, ...b, ...f], o);
-      o += 24;
+      const ux = (x1 - x0) / len, uy = (y1 - y0) / len;
+      // Faixa entre `from` e `to` metros do eixo (esquerda +), com o trecho esticado `ext` metros em cada ponta.
+      const strip = (out: number[], from: number, to: number, k: number, ext: number) => {
+        const v = (x: number, y: number, o: number, s: number) => [x - uy * o, y + ux * o, o, k, s];
+        const [ax, ay, bx, by] = [x0 - ux * ext, y0 - uy * ext, x1 + ux * ext, y1 + uy * ext];
+        const a = v(ax, ay, to, along - ext), b = v(ax, ay, from, along - ext);
+        const d = v(bx, by, to, along + len + ext), e = v(bx, by, from, along + len + ext);
+        out.push(...a, ...b, ...d, ...d, ...b, ...e);
+      };
+      if (cls < 4) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
+      strip(asphalt[cls], -half, half, cls, half);
+      along += len;
     }
   }
-  return { size: [sx, sy] as const, lines, ribbons, maxH };
+  const ribbons = new Float32Array([...walks, ...asphalt.reverse().flat()]);
+  return { size: [sx, sy] as const, lines, faces, ribbons, maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)) };
 }
 
 /** Câmera em órbita: alvo no chão, azimute e elevação em graus, distância em metros. */
@@ -209,7 +405,8 @@ export function viewProjection(cam: Orbita, aspect: number, fovDeg = 40): Float3
   const zA = norm(sub(eye, target));
   const xA = norm(cross([0, 0, 1], zA));
   const yA = cross(zA, xA);
-  const near = 10, far = cam.dist * 4;
+  // Perto o bastante para a câmera na rua (dist ~40 m) e longe o bastante para ver o bairro todo dela.
+  const near = Math.min(10, Math.max(1, cam.dist * 0.03)), far = Math.max(cam.dist * 4, 4000);
   const f = 1 / Math.tan((fovDeg * Math.PI) / 360);
   const p = [f / aspect, f, (far + near) / (near - far), (2 * far * near) / (near - far)];
   const view = [
@@ -228,4 +425,17 @@ export function viewProjection(cam: Orbita, aspect: number, fovDeg = 40): Float3
 export function toLatLon(c: Cidade, size: readonly [number, number], x: number, y: number): [number, number] {
   const [w, s, e, n] = c.bbox;
   return [s + (y / size[1] + 0.5) * (n - s), w + (x / size[0] + 0.5) * (e - w)];
+}
+
+/** Metros na cena ← latitude e longitude (pontos do OSM). */
+export function toMeters(c: Cidade, size: readonly [number, number], lat: number, lon: number): [number, number] {
+  const [w, s, e, n] = c.bbox;
+  return [((lon - w) / (e - w) - 0.5) * size[0], ((lat - s) / (n - s) - 0.5) * size[1]];
+}
+
+/** Ponto da cena → tela (0..1, a partir do canto de cima à esquerda) e distância da câmera; null se está atrás dela. */
+export function project(m: Float32Array, x: number, y: number, z: number): [number, number, number] | null {
+  const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+  if (w < 1) return null;
+  return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2, (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2, w];
 }
