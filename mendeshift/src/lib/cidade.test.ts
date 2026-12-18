@@ -239,6 +239,13 @@ describe("prédios sólidos, marcos e projeção", () => {
     expect(areas.reduce((a, b) => a + b)).toBeCloseTo(64, 6);
   });
 
+  it("dá faces só aos maiores prédios e linhas até maxLines", () => {
+    const g = cidadeGeometry(c, 1, [], { maxLines: 2 });
+    expect(g.faces).toHaveLength(10 * 15); // 1 prédio: 8 de parede + 2 de telhado
+    expect(g.lines).toHaveLength(2 * 4 * 24); // 2 prédios × 4 lados × 3 arestas
+    expect(cidadeGeometry(c, 2, [], { maxLines: 0 }).lines).toHaveLength(0);
+  });
+
   it("realça o prédio que contém o marco; marco fora de prédio fica sem realce", () => {
     const size = cidadeGeometry(c).size;
     const [lat, lon] = toLatLon(c, size, ((32000 / 65535) - 0.5) * size[0], ((32000 / 65535) - 0.5) * size[1]);
