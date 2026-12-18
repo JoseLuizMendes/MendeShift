@@ -1,13 +1,19 @@
 "use client";
 
 import Image, { getImageProps } from "next/image";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import { ShaderImage } from "@/_components/shader-image";
+import { prefersReducedMotion } from "@/lib/motion";
 import { measure, type Tone } from "./contrast";
+import type { CidadeLabels } from "./cidade-cena";
+
+// Chunk próprio, baixado só quando o slide da cidade está na tela (Playbook WebGL O2).
+const CidadeCena = dynamic(() => import("./cidade-cena"), { ssr: false });
 
 /**
  * Sala da AI Exploration (plano 09-Plano-IA, Frente 2).
@@ -25,6 +31,8 @@ export type Slide = {
   prompt?: string;
   link?: { href: string; label: string };
   shader?: { position?: number; wardrobeSrc?: string };
+  /** Cena 3D por cima do pôster (src). Com movimento reduzido, só o pôster. */
+  cidade?: { src: string; labels: CidadeLabels };
   /** Largura ÷ altura do arquivo. Define o tamanho baixado (ver coverSizes). */
   ratio: number;
 };
@@ -74,7 +82,7 @@ export function Sala({
 }: {
   slides: Slide[];
   className?: string;
-  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string };
+  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string; city: string };
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -100,7 +108,7 @@ export function Sala({
     }
   }, []);
 
-  const go = useCallback((dir: 1 | -1) => {
+  const go = useCallback((dir: 1 | -1, target?: number) => {
     const s = state.current;
     const now = performance.now();
     if (s.busy || now - s.last < 1000) return;
@@ -108,8 +116,9 @@ export function Sala({
     s.last = now;
     const els = slideEls();
     const cur = els[s.index];
-    const nextIndex = (s.index + dir + els.length) % els.length;
+    const nextIndex = target ?? (s.index + dir + els.length) % els.length;
     const next = els[nextIndex];
+    if (nextIndex === s.index) { s.busy = false; return; }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setSeen((prev) => new Set(prev).add(nextIndex));
     setIndex(nextIndex);
@@ -198,6 +207,19 @@ export function Sala({
     };
   }, [slides]);
 
+  // Âncora: /ai-exploration#<id> abre aquele slide (ex.: #cariacica, link da nav).
+  useEffect(() => {
+    const open = () => {
+      const i = slides.findIndex((s) => `#${s.id}` === location.hash);
+      if (i < 0) return;
+      state.current.last = 0;
+      go(i > state.current.index ? 1 : -1, i);
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [go, slides]);
+
   // Roda, toque e teclado. A sala ocupa a tela: o scroll da página fica parado.
   useEffect(() => {
     const el = root.current;
@@ -261,7 +283,12 @@ export function Sala({
       <style>{CSS}</style>
       {slides.map((s, i) => (
         <section key={s.id} ref={(el) => { sections.current[i] = el; }} className="sala-slide" aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
-          {!near(i) ? null : s.shader ? (
+          {!near(i) ? null : s.cidade ? (
+            <>
+              <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} quality={90} />
+              {i === index && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} labels={s.cidade.labels} />}
+            </>
+          ) : s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
           ) : (
             <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={90} />
@@ -289,6 +316,10 @@ export function Sala({
         <nav className="sala-back">
           <span className="sala-mask"><Link className="sala-line sala-btn" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
           <span className="sala-mask"><Link className="sala-line" href={labels.casesHref} {...intent(labels.casesHref)}>{labels.cases}</Link></span>
+          <span className="sala-mask"><a className="sala-line" href="#cariacica" onClick={(e) => {
+            // Mesma âncora já na URL não dispara hashchange: reabre o slide à mão.
+            if (location.hash === "#cariacica") { e.preventDefault(); window.dispatchEvent(new HashChangeEvent("hashchange")); }
+          }}>{labels.city}</a></span>
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
         <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>
