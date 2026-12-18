@@ -11,6 +11,7 @@ export function PortfolioDirectory({
   activeSlug,
   onPreview,
   nameAs: Name = "h3",
+  basePath = "/projetos",
 }: {
   projects: DirectoryProject[];
   locale: string;
@@ -18,6 +19,8 @@ export function PortfolioDirectory({
   onPreview: (slug: string) => void;
   /** Nível do heading de cada projeto: um abaixo do título da seção. */
   nameAs?: "h2" | "h3";
+  /** Rota de cada item: /projetos/<slug> nos cases, /ai-exploration/<slug> nas pastas do lab. */
+  basePath?: string;
 }) {
   return (
     <ul className="portfolio-directory">
@@ -26,7 +29,7 @@ export function PortfolioDirectory({
           <Link
             className="directory-entry"
             data-project={project.slug}
-            href={localeHref(`/projetos/${project.slug}`, locale)}
+            href={localeHref(`${basePath}/${project.slug}`, locale)}
             data-previewed={activeSlug === project.slug ? "" : undefined}
             onPointerEnter={() => onPreview(project.slug)}
             onFocus={() => onPreview(project.slug)}
