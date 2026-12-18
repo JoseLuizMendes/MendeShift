@@ -1,41 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import { gsap } from "gsap";
 
 import {
-  agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, ROAD_WIDTH,
+  agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, ROAD_WIDTH, ROOF,
   spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
 } from "@/lib/cidade";
 
 /**
  * Cena 3D de Campo Grande, Cariacica (sala AI Exploration), em WebGL próprio, sem Three.js.
  * Molde: o vídeo de referência que o Zeca mandou em 2026-12-18 (cidade em linha clara, câmera que desce à rua,
- * veículos e pessoas modelados, marcos com nome e foto do lugar). Prédios com fachada sólida, janelas e lajes;
- * ruas de asfalto com calçada e faixa; veículos e pessoas são simulação sobre as ruas reais (o HUD diz isso).
+ * veículos e pessoas modelados, marcos com nome e o lugar de dia por 2 s). Prédios com fachada sólida, janelas, lajes e
+ * telhado; ruas de asfalto com calçada e faixa; veículos e pessoas são simulação sobre as ruas reais (o HUD diz isso).
  * Nada borra, em momento nenhum (pedido do Zeca, 2026-12-18): sem brilho difuso, rastro, separação RGB nem fusão de
- * imagens; linhas com borda de 1 px; canvas ampliado só em múltiplo inteiro e sem suavização. A cena anima sem parar, então o laço passa
+ * imagens; noite e dia trocam em corte seco; linhas com borda de 1 px; canvas ampliado só em múltiplo inteiro e sem suavização. A cena anima sem parar, então o laço passa
  * pelo teto do Playbook WebGL §4.1 e para com a aba oculta; o modo leve (O5) entra se o quadro cair abaixo de 30 FPS.
  * Só é montada no slide ativo, por import dinâmico (O2); o pôster cobre carga, falha e movimento reduzido.
  */
 
 export type CidadeLabels = {
   sector: string; time: string; coords: string; fps: string; aria: string;
-  sim: string; vehicles: string; people: string; view: string; aerial: string; photo: string;
+  sim: string; vehicles: string; people: string; view: string; aerial: string;
 };
 
-/** foto: título da própria foto, autor e licença, como estão no Wikimedia Commons. */
-type Marco = { name: string; osm: string; lat: number; lon: number; foto?: { src: string; title: string; credit: string; href: string } };
+type Marco = { name: string; osm: string; lat: number; lon: number };
 
 /** Marcos na ordem do passeio: nome e ponto do OpenStreetMap (recorte baixado em 2026-12-18). */
 export const MARCOS: Marco[] = [
   { name: "Hospital São Francisco", osm: "way/366601657", lat: -20.339843, lon: -40.390022 },
-  // A foto é de uma rua a ~170 m da praça (ponto -20.342695, -40.387459 no Commons); a legenda diz isso pelo título dela.
-  { name: "Praça Getúlio Vargas", osm: "way/471649376", lat: -20.341214, lon: -40.388281, foto: {
-    src: "/cidade/fotos/rua-campo-grande-2010.webp", title: "Rua de Campo Grande, 2010", credit: "altair mendes, CC BY-SA 3.0",
-    href: "https://commons.wikimedia.org/wiki/File:AMR-CARIACICA_CAMPOGRANDECARIACICA-_RUA_DE_CAMPO_GRANDE_-_panoramio.jpg",
-  } },
+  { name: "Praça Getúlio Vargas", osm: "way/471649376", lat: -20.341214, lon: -40.388281 },
   { name: "Santuário Bom Pastor", osm: "node/2135506684", lat: -20.3435379, lon: -40.3902404 },
   { name: "Ferrovia Centro-Atlântica", osm: "node/1026347843", lat: -20.3446568, lon: -40.3859955 }, // nó da way/154098085
   { name: "Faculdade Multivix", osm: "way/681681323", lat: -20.344743, lon: -40.381692 },
@@ -51,47 +45,63 @@ const TOPO: Cam = { tx: 0, ty: 0, az: -15, el: 62, dist: 2300, fov: 40 };
 // Câmera atrás do ônibus: alvo 20 m à frente dele, olho a ~6 m do chão.
 const RUA = { ahead: 20, el: 9, dist: 40, fov: 52 };
 // Celular x computador. [ESTIMATIVA] calibrada com o FPS medido em 2026-12-18 (05-Dev-Log).
-// 2.500 prédios no celular = ~24 mil triângulos de parede (teto do Playbook §4.1: 50 mil).
+// 2.500 prédios no celular = ~31 mil triângulos de parede e telhado + ~10 mil de chão (teto do Playbook §4.1: 50 mil).
 const BUDGET = {
   coarse: { buildings: 2500, cars: 140, people: 300, dpr: 1.5 },
   fine: { buildings: 6000, cars: 320, people: 720, dpr: 2 },
 };
-const FOTO_MS = 2000;
+// Em cada marco a cena fica de dia por 2 s e volta à noite (o vídeo de referência faz assim).
+const DAY_MS = 2000;
+const NIGHT_RGB = [0.043, 0.047, 0.059]; // #0b0c0f
+const SKY_RGB = [0.78, 0.84, 0.9]; // céu claro de dia [ESTIMATIVA]
 
 const FOG = "float fog(float w){ return clamp(1.0 - w / 4200.0, 0.15, 1.0); }";
-const BG = "const vec3 BG = vec3(0.043, 0.047, 0.059);"; // #0b0c0f
+const vec3 = (c: number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(", ")})`;
+const BG = `const vec3 BG = ${vec3(NIGHT_RGB)};`;
+const SKY = `const vec3 SKY = ${vec3(SKY_RGB)};`;
 const ACC = "const vec3 ACC = vec3(1.0, 0.302, 0.31);"; // #ff4d4f, o acento único do site
+// Todo shader de cor recebe `day` (0 noite, 1 dia) e funde com o fundo da hora.
+const DAY = `${BG} ${SKY} uniform float day; vec3 bg(){ return mix(BG, SKY, day); }`;
 
 // Arestas dos prédios: mais claras no alto; as dos marcos no acento.
 const LINE_VS = `${FOG}
 attribute vec4 p; uniform mat4 m; uniform float maxH; varying float a; varying float f;
 void main(){ gl_Position = m * vec4(p.xyz, 1.0); f = p.w; a = (0.3 + 0.6 * p.z / maxH) * fog(gl_Position.w); }`;
-const LINE_FS = `precision mediump float; ${ACC} varying float a; varying float f;
-void main(){ float o = min(1.0, a + f * 0.4); gl_FragColor = vec4(mix(vec3(0.953), ACC, f) * o, o); }`;
-// Fachadas: luz do sol por parede, laje a cada 3 m, janelas (algumas acesas) e névoa até o fundo.
+const LINE_FS = `precision mediump float; ${ACC} ${DAY} varying float a; varying float f;
+void main(){ float o = min(1.0, a + f * 0.4); gl_FragColor = vec4(mix(mix(vec3(0.953), vec3(0.16, 0.17, 0.19), day), ACC, f) * o, o); }`;
+// Fachadas: luz do sol por parede, laje a cada 3 m, janelas (de noite algumas acesas), telhado e névoa até o fundo.
 const FACE_VS = `
 attribute vec4 p; attribute float u; uniform mat4 m;
-varying float z; varying float sh; varying float fl; varying float d; varying float uu;
-void main(){ gl_Position = m * vec4(p.xyz, 1.0); fl = step(1.5, p.w); sh = p.w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; }`;
+varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float k;
+void main(){ gl_Position = m * vec4(p.xyz, 1.0); k = floor(p.w / 4.0); float w = p.w - 4.0 * k;
+  fl = step(1.5, w); sh = w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; }`;
 const HALF = ROAD_WIDTH.map((w) => (w / 2).toFixed(2)); // meia largura do asfalto, para o shader
 const HIGHP = "#extension GL_OES_standard_derivatives : enable\nprecision highp float;";
 // Detalhe (janela, laje, faixa) só enquanto cabe em pixels: com fwidth, some antes de serrilhar ou tremer.
+// De dia, cada prédio tem uma cor comum de fachada no Brasil e o telhado é laje ou telha. [ESTIMATIVA] ilustração:
+// o dado não traz a cor real.
 const FACE_FS = `${HIGHP}
-${BG} ${ACC} ${FOG}
-varying float z; varying float sh; varying float fl; varying float d; varying float uu;
+${DAY} ${ACC} ${FOG}
+varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float k;
 float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 tinta(float i){ return i < 0.5 ? vec3(0.9, 0.89, 0.85) : i < 1.5 ? vec3(0.86, 0.8, 0.68) : i < 2.5 ? vec3(0.92, 0.84, 0.6)
+  : i < 3.5 ? vec3(0.8, 0.56, 0.43) : i < 4.5 ? vec3(0.72, 0.72, 0.7) : i < 5.5 ? vec3(0.68, 0.77, 0.83) : vec3(0.73, 0.81, 0.7); }
 void main(){
-  vec3 c = vec3(0.07, 0.075, 0.09) * (0.55 + 0.7 * sh);
-  if (gl_FrontFacing) {
+  float i = floor(k + 0.5);
+  vec3 c = mix(vec3(0.07, 0.075, 0.09), tinta(i), day) * (0.55 + mix(0.7, 0.5, day) * sh);
+  if (uu < ${ROOF + 1}.0) c = mix(vec3(0.05, 0.053, 0.064), mod(i, 2.0) < 0.5 ? vec3(0.62, 0.61, 0.58) : vec3(0.66, 0.38, 0.28), day);
+  else if (gl_FrontFacing) {
     float perto = 1.0 - smoothstep(0.2, 0.5, max(fwidth(uu), fwidth(z))); // metros por pixel
     float fz = fract(z / 3.0), fu = fract(uu / 2.6);
     float laje = step(0.93, fz) * perto;
     float jan = step(0.25, fu) * step(0.3, fz) * step(fz, 0.75) * perto;
     float acesa = step(0.88, hash(vec2(floor(uu / 2.6), floor(z / 3.0))));
-    c += vec3(0.1) * laje + jan * mix(vec3(0.025), vec3(0.42, 0.4, 0.35), acesa);
+    vec3 noite = c + vec3(0.1) * laje + jan * mix(vec3(0.025), vec3(0.42, 0.4, 0.35), acesa);
+    vec3 dia = mix(c * (1.0 - 0.18 * laje), vec3(0.22, 0.26, 0.3), jan); // vidro escuro de dia
+    c = mix(noite, dia, day);
   } else c *= 0.5;
   c = mix(c, c * 0.5 + ACC * 0.32, fl);
-  gl_FragColor = vec4(mix(BG, c, fog(d)), 1.0);
+  gl_FragColor = vec4(mix(bg(), c, fog(d)), 1.0);
 }`;
 // Chão das ruas numa passada só, opaco: calçada com meio-fio; asfalto com eixo duplo no acento nas principais e
 // tracejado branco nas terciárias; dois trilhos na ferrovia. A ordem do buffer resolve o que cobre o quê.
@@ -99,7 +109,7 @@ const ROAD_VS = `
 attribute vec4 r; attribute float s; uniform mat4 m; varying float ac; varying float cls; varying float walk; varying float al; varying float d;
 void main(){ gl_Position = m * vec4(r.xy, 0.0, 1.0); walk = step(9.5, r.w); cls = r.w - 10.0 * walk; ac = r.z; al = s; d = gl_Position.w; }`;
 const ROAD_FS = `${HIGHP}
-${BG} ${ACC} ${FOG}
+${DAY} ${ACC} ${FOG}
 varying float ac; varying float cls; varying float walk; varying float al; varying float d;
 float hw(float c){ return c < 0.5 ? ${HALF[0]} : c < 1.5 ? ${HALF[1]} : c < 2.5 ? ${HALF[2]} : c < 3.5 ? ${HALF[3]} : 0.5; }
 // Linha nítida de meia largura w (m): no mínimo ~1 px, com borda de 1 px.
@@ -107,31 +117,37 @@ float line(float x, float w){ float px = fwidth(x); w = max(w, px * 0.6); return
 void main(){
   float a = abs(ac);
   vec3 c;
-  if (walk > 0.5) c = vec3(0.1, 0.104, 0.112) + vec3(0.1) * line(a - hw(cls), 0.08); // calçada e meio-fio
-  else if (cls > 3.5) c = mix(vec3(0.055, 0.057, 0.062), vec3(0.62), line(a - 0.5, 0.04)); // lastro e trilhos
+  if (cls < -0.5) c = mix(BG, vec3(0.6, 0.62, 0.55), day); // terreno: à noite é o próprio fundo
+  else if (walk > 0.5) c = mix(vec3(0.1, 0.104, 0.112), vec3(0.72, 0.71, 0.68), day) + vec3(0.1) * line(a - hw(cls), 0.08); // calçada e meio-fio
+  else if (cls > 3.5) c = mix(mix(vec3(0.055, 0.057, 0.062), vec3(0.47, 0.43, 0.38), day), mix(vec3(0.62), vec3(0.3), day), line(a - 0.5, 0.04)); // lastro e trilhos
   else {
-    c = vec3(0.072, 0.076, 0.084);
-    if (cls < 1.5) c = mix(c, ACC, line(a - 0.15, 0.06));
-    else if (cls < 2.5) c = mix(c, vec3(0.7), line(a, 0.06) * mix(step(fract(al / 9.0), 0.5), 0.5, smoothstep(1.0, 3.0, fwidth(al))));
+    c = mix(vec3(0.072, 0.076, 0.084), vec3(0.3, 0.31, 0.33), day);
+    if (cls < 1.5) c = mix(c, mix(ACC, vec3(0.96, 0.78, 0.18), day), line(a - 0.15, 0.06)); // de dia, a faixa dupla amarela
+    else if (cls < 2.5) c = mix(c, mix(vec3(0.7), vec3(0.95), day), line(a, 0.06) * mix(step(fract(al / 9.0), 0.5), 0.5, smoothstep(1.0, 3.0, fwidth(al))));
   }
-  gl_FragColor = vec4(mix(BG, c, fog(d)), 1.0); }`;
-// Modelos dos veículos e das pessoas. Linhas: k 0 veículo, 1 pessoa. Triângulos: k 0 corpo, 1 lanterna, 2 farol.
+  gl_FragColor = vec4(mix(bg(), c, fog(d)), 1.0); }`;
+// Modelos dos veículos e das pessoas. Linhas: k 0 veículo, 1 pessoa. Triângulos: k 1 lanterna, 2 farol, 3 a 8 corpo (cor de dia).
 const MODEL_VS = `${FOG}
 attribute vec4 p; uniform mat4 m; varying float k; varying float f;
 void main(){ gl_Position = m * vec4(p.xyz, 1.0); k = p.w; f = fog(gl_Position.w); }`;
-const MODEL_FS = `precision mediump float; ${BG} ${ACC} uniform float tri; varying float k; varying float f;
+const MODEL_FS = `precision mediump float; ${DAY} ${ACC} uniform float tri; varying float k; varying float f;
+vec3 pintura(float i){ return i < 3.5 ? vec3(0.92, 0.92, 0.9) : i < 4.5 ? vec3(0.66, 0.67, 0.69) : i < 5.5 ? vec3(0.12, 0.12, 0.13)
+  : i < 6.5 ? vec3(0.68, 0.12, 0.1) : i < 7.5 ? vec3(0.16, 0.26, 0.52) : vec3(0.42, 0.43, 0.45); }
 void main(){
-  if (tri > 0.5) { vec3 c = k < 0.5 ? vec3(0.06, 0.065, 0.075) : k < 1.5 ? ACC * 1.1 : vec3(1.0, 0.97, 0.9);
-    gl_FragColor = vec4(mix(BG, c, f), 1.0); return; }
-  float o = (k < 0.5 ? 0.95 : 0.8) * f; gl_FragColor = vec4((k < 0.5 ? vec3(0.95) : vec3(0.78, 0.82, 0.9)) * o, o); }`;
+  if (tri > 0.5) { vec3 c = k < 1.5 ? ACC * 1.1 : k < 2.5 ? vec3(1.0, 0.97, 0.9) : mix(vec3(0.06, 0.065, 0.075), pintura(floor(k + 0.5)), day);
+    gl_FragColor = vec4(mix(bg(), c, f), 1.0); return; }
+  float o = (k < 0.5 ? 0.95 : 0.8) * f;
+  vec3 c = k < 0.5 ? mix(vec3(0.95), vec3(0.1), day) : mix(vec3(0.78, 0.82, 0.9), vec3(0.18, 0.16, 0.15), day);
+  gl_FragColor = vec4(c * o, o); }`;
 // Luzes vistas do alto: tipo 0 farol, 1 lanterna, 2 pessoa. Disco de borda seca; perto da câmera some e o modelo assume.
 const AGENT_VS = `${FOG}
 attribute vec3 g; uniform mat4 m; uniform float dpr; varying float a; varying float k;
 void main(){ gl_Position = m * vec4(g.xy, g.z < 1.5 ? 1.0 : 1.6, 1.0);
   a = max(fog(gl_Position.w), 0.3) * step(400.0, gl_Position.w); k = g.z; gl_PointSize = (g.z < 1.5 ? 3.0 : 2.0) * dpr; }`;
-const AGENT_FS = `precision mediump float; varying float a; varying float k;
+const AGENT_FS = `precision mediump float; uniform float day; varying float a; varying float k;
 void main(){ if (a <= 0.0 || length(gl_PointCoord - 0.5) > 0.5) discard;
   vec3 c = k < 0.5 ? vec3(1.0, 0.98, 0.92) : k < 1.5 ? vec3(1.0, 0.52, 0.5) : vec3(0.82, 0.86, 0.92);
+  c = mix(c, vec3(0.2, 0.21, 0.23), day); // de dia, vistos do alto, são pontos escuros
   gl_FragColor = vec4(c * a, a); }`;
 
 function program(gl: WebGLRenderingContext, vs: string, fs: string) {
@@ -154,15 +170,11 @@ function blend(a: Cam, b: Cam, t: number): Cam {
   return { tx: l(a.tx, b.tx), ty: l(a.ty, b.ty), az: a.az + daz * t, el: l(a.el, b.el), dist: Math.exp(l(Math.log(a.dist), Math.log(b.dist))), fov: l(a.fov, b.fov) };
 }
 
-const firstFoto = MARCOS.findIndex((m) => m.foto);
-
 export default function CidadeCena({ src, labels }: { src: string; labels: CidadeLabels }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<Record<"coords" | "fps" | "time" | "sim" | "view", HTMLElement | null>>({ coords: null, fps: null, time: null, sim: null, view: null });
   const tags = useRef<(HTMLElement | null)[]>([]);
   const [ready, setReady] = useState(false);
-  // Foto do marco: `i` é a carregada (a próxima fica escondida, já baixando); `on` a mostra por 2 s.
-  const [foto, setFoto] = useState({ i: firstFoto, on: false });
 
   useEffect(() => {
     const el = canvas.current;
@@ -220,7 +232,6 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         agent: upload(verts, gl.DYNAMIC_DRAW), mLine: upload(mLines, gl.DYNAMIC_DRAW), mTri: upload(mTris, gl.DYNAMIC_DRAW),
       };
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // cores pré-multiplicadas
-      gl.clearColor(0.043, 0.047, 0.059, 1); // #0b0c0f
       gl.polygonOffset(1, 1); // faces um pouco atrás: as arestas por cima delas sempre aparecem
 
       // Pixel ratio limitado (O4); o modo leve baixa para 1. A tela amplia o canvas só em múltiplo inteiro (CSS pixelated):
@@ -253,6 +264,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
           return l;
         });
         if (m) gl.uniformMatrix4fv(uni(p, "m"), false, m);
+        gl.uniform1f(uni(p, "day"), day);
         return () => locs.forEach((l) => gl.disableVertexAttribArray(l));
       };
 
@@ -262,6 +274,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       let chase: Cam = { ...TOPO };
       const heroDir = [1, 0];
       let phase: "aerial" | "street" | number = "aerial";
+      let day = 0; // 1 durante os 2 s de dia no marco: troca em corte seco
       let coords = "", viewText = "";
 
       const draw = () => {
@@ -270,6 +283,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         const [nl, nt] = modelVertices(net, agents, [cam.tx + flat * Math.sin(az), cam.ty - flat * Math.cos(az)], mLines, mTris);
 
         gl.viewport(0, 0, el.width, el.height);
+        gl.clearColor(...((day ? SKY_RGB : NIGHT_RGB) as [number, number, number]), 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.BLEND);
         let off = bind(progs.road, bufs.road, [["r", 4, 0], ["s", 1, 4]], 5, m);
@@ -375,11 +389,8 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       // Passeio em volta contínua: do alto até a avenida, mergulho atrás do ônibus, subida e visita aos marcos.
       const arrive = (i: number) => {
         phase = i;
-        if (!MARCOS[i].foto) return;
-        setFoto({ i, on: true });
-        const next = MARCOS.findIndex((m, j) => j > i && m.foto);
-        timers.push(window.setTimeout(() => setFoto({ i, on: false }), FOTO_MS));
-        timers.push(window.setTimeout(() => setFoto({ i: next >= 0 ? next : firstFoto, on: false }), FOTO_MS + 500)); // troca depois de sumir
+        day = 1;
+        timers.push(window.setTimeout(() => { day = 0; }, DAY_MS));
       };
       const volta = () => {
         placeHero();
@@ -420,7 +431,6 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
     };
   }, [src, labels.vehicles, labels.people, labels.aerial]);
 
-  const shown = foto.i >= 0 ? MARCOS[foto.i] : undefined;
   return (
     <div className="cidade">
       <style>{CSS}</style>
@@ -430,12 +440,6 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
           <span key={m.osm} className="cidade-marco" ref={(n) => { tags.current[i] = n; }}><span>{m.name}</span></span>
         ))}
       </div>
-      {shown?.foto && (
-        <figure className="cidade-foto" data-on={foto.on || undefined} aria-hidden="true">
-          <Image src={shown.foto.src} alt="" fill sizes="100vw" />
-          <figcaption>{shown.foto.title} · {labels.photo}: {shown.foto.credit}</figcaption>
-        </figure>
-      )}
       <dl className="cidade-hud" aria-hidden="true">
         <div><dt>{labels.sector}</dt><dd>Cariacica / Campo Grande</dd></div>
         <div><dt>{labels.view}</dt><dd ref={(n) => { hud.current.view = n; }} /></div>
@@ -448,9 +452,6 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       <p className="cidade-credit">
         © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>
         {" · "}<a href="https://docs.overturemaps.org/attribution/" target="_blank" rel="noreferrer">Overture Maps</a> (Google Open Buildings, Microsoft)
-        {MARCOS.filter((m) => m.foto).map(({ foto }) => (
-          <span key={foto!.src}>{" · "}{labels.photo}: <a href={foto!.href} target="_blank" rel="noreferrer">{foto!.credit}</a></span>
-        ))}
       </p>
     </div>
   );
@@ -465,11 +466,6 @@ const CSS = `
 .cidade-marco>span{display:block;transform:translate(-50%,calc(-100% - 8px));white-space:nowrap;padding:1px 4px;background:#0b0c0f;border-left:1px solid #ff4d4f;
   font:500 9px/1.3 var(--font-mono),monospace;letter-spacing:.12em;text-transform:uppercase;color:rgb(243 243 243 / .8)}
 .cidade-marco[data-active]>span{color:#ff4d4f}
-.cidade-foto{position:absolute;inset:0;margin:0;opacity:0;pointer-events:none}
-.cidade-foto[data-on]{opacity:1}
-.cidade-foto img{object-fit:cover}
-.cidade-foto figcaption{position:absolute;left:var(--pad,16px);bottom:calc(var(--pad,16px) + 64px);padding:1px 4px;background:#0b0c0f;
-  font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .75)}
 .cidade-hud{position:absolute;right:var(--pad,16px);top:50%;transform:translateY(-50%);margin:0;display:grid;gap:10px;
   font:500 10px/1.3 var(--font-mono),monospace;letter-spacing:.12em;text-transform:uppercase;color:#f3f3f3;font-variant-numeric:tabular-nums;pointer-events:none}
 .cidade-hud div{display:grid;justify-items:start}
@@ -478,5 +474,5 @@ const CSS = `
 .cidade-hud dt{color:rgb(243 243 243 / .55)}
 .cidade-credit{position:absolute;right:var(--pad,16px);bottom:calc(var(--pad,16px) + 28px);margin:0;padding:1px 4px;background:#0b0c0f;width:fit-content;max-width:calc(100% - 2 * var(--pad,16px));text-align:right;font:500 10px/1.4 var(--font-mono),monospace;color:rgb(243 243 243 / .6)}
 .cidade-credit a{color:inherit;text-decoration:none;pointer-events:auto}
-@media (max-width:720px){.cidade-hud{top:auto;bottom:132px;transform:none;gap:6px}.cidade-credit{bottom:72px}.cidade-foto figcaption{bottom:110px}}
+@media (max-width:720px){.cidade-hud{top:auto;bottom:132px;transform:none;gap:6px}.cidade-credit{bottom:72px}}
 `;
