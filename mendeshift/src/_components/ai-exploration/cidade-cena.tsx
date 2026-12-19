@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 
 import {
   agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, ROAD_WIDTH, ROOF,
-  clearOverlaps, decoVertices, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
+  clearOverlaps, decoVertices, faceBudget, RIBBON, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
 } from "@/lib/cidade";
 
 /**
@@ -59,11 +59,12 @@ export const LOCAIS = {
   },
   // Orla de Vitória (marcos escolhidos pelo Zeca, 2026-12-19; pontos do OSM baixados no mesmo dia), de norte a sul.
   vitoria: {
-    cidade: "Vitória", bairro: "Orla", uf: "ES", topo: 4300, // recorte de ~3,1 × 4,4 km
+    cidade: "Vitória", bairro: "Orla", uf: "ES", topo: 4300, // recorte de ~3,1 × 6,3 km (com a Terceira Ponte inteira)
     marcos: [
       { name: "Ponte da Passagem", osm: "way/51846966", lat: -20.285911, lon: -40.30375 },
       { name: "Praça dos Namorados", osm: "way/450349863", lat: -20.299771, lon: -40.291351 },
-      { name: "Curva da Jurema", osm: "way/48741792", lat: -20.306466, lon: -40.28839 },
+      // O ponto do OSM cai na água: o marco vai ao ponto da areia mais perto dele (218 m), pela praia do OSM. [ESTIMATIVA]
+      { name: "Curva da Jurema", osm: "way/48741792", lat: -20.307066, lon: -40.29039 },
       { name: "Ilha do Boi", osm: "node/539749775", lat: -20.310544, lon: -40.280725 },
       { name: "Shopping Vitória", osm: "way/51522385", lat: -20.312626, lon: -40.288159 },
       { name: "Assembleia Legislativa", osm: "relation/3663161", lat: -20.31216, lon: -40.289967 },
@@ -81,11 +82,12 @@ type Cam = Orbita & { fov: number };
 const TOPO0: Omit<Cam, "dist"> = { tx: 0, ty: 0, az: -15, el: 58, fov: 40 };
 // Câmera atrás do ônibus: alvo 20 m à frente dele, olho a ~6 m do chão.
 const RUA = { ahead: 20, el: 9, dist: 40, fov: 52 };
-// Celular x computador. [ESTIMATIVA] faces dos maiores prédios + chão (sem calçada no celular) + modelos, dentro do teto
-// do Playbook §4.1 (100 mil triângulos no computador, 50 mil no celular); os demais prédios entram só em linha.
+// Celular x computador. `tris`: triângulos das paredes e telhados (`faceBudget`), medidos com chão (sem calçada no
+// celular), pontes e modelos para caber no teto do Playbook §4.1 (100 mil no computador, 50 mil no celular) nos dois
+// recortes; os demais prédios entram só em linha.
 const BUDGET = {
-  coarse: { faces: 1800, lines: 6000, sidewalks: false, cars: 160, people: 320, dpr: 1.5 },
-  fine: { faces: 4500, lines: Infinity, sidewalks: true, cars: 400, people: 900, dpr: 2 },
+  coarse: { tris: 19000, lines: 6000, trees: 1500, sidewalks: false, cars: 160, people: 320, dpr: 1.5 },
+  fine: { tris: 34000, lines: Infinity, trees: 6000, sidewalks: true, cars: 400, people: 900, dpr: 2 },
 };
 // Uma vez por volta, com a câmera parada atrás do ônibus, a mesma cena 3D aparece de dia por 2 s e volta à noite (o vídeo
 // de referência faz assim; Zeca, 2026-12-18: sem foto, branco e cinza, preto só no mais escuro).
@@ -154,12 +156,12 @@ void main(){
 // do buffer resolve o que cobre o quê. O alfa marca o que brilha (o chão não): o anel de varredura (ring: x, y, raio do
 // pulso, liga) e as ruas em volta do marco da vez, e o sensor demográfico (heat), que acende cada via pela densidade de
 // pedestres simulados, lida da textura `dens` (uma via por texel, dn: colunas, linhas).
-const ROAD_VS = `
-attribute vec4 r; attribute vec4 s; uniform mat4 m; varying float ac; varying float cls; varying float walk; varying float al; varying float d; varying vec2 wp;
+const ROAD_VS = `${GROW}
+attribute vec4 r; attribute vec4 s; attribute float z; uniform mat4 m; varying float ac; varying float cls; varying float walk; varying float al; varying float d; varying vec2 wp;
 varying vec2 jn; varying float rid;
-void main(){ gl_Position = m * vec4(r.xy, 0.0, 1.0); walk = step(9.5, r.w); cls = r.w - 10.0 * walk; ac = r.z; al = s.x; jn = s.yz; rid = s.w; d = gl_Position.w; wp = r.xy; }`;
+void main(){ gl_Position = m * vec4(r.xy, z * rise(r.xy), 1.0); walk = step(9.5, r.w); cls = r.w - 10.0 * walk; ac = r.z; al = s.x; jn = s.yz; rid = s.w; d = gl_Position.w; wp = r.xy; }`;
 const ROAD_FS = `${HIGHP}
-${BG} ${ACC} ${FOG} ${GROW}
+${BG} ${ACC} ${FOG} ${GROW} ${HASH}
 uniform float heat; uniform vec4 ring; uniform sampler2D dens; uniform vec2 dn;
 varying float ac; varying float cls; varying float walk; varying float al; varying float d; varying vec2 wp; varying vec2 jn; varying float rid;
 float hw(float c){ return c < 0.5 ? ${HALF[0]} : c < 1.5 ? ${HALF[1]} : c < 2.5 ? ${HALF[2]} : c < 3.5 ? ${HALF[3]} : 0.5; }
@@ -170,7 +172,21 @@ vec3 sensor(float x){ vec3 c = mix(vec3(0.16, 0.03, 0.04), ACC, smoothstep(0.0, 
 void main(){
   float a = abs(ac), glow = 0.0;
   vec3 c, cd; // noite, dia
-  if (cls < -0.5) { // terreno: o fundo, com grade fina de 50 m enquanto cabe em pixels
+  if (cls < -1.5) { // áreas: -2 areia (pontilhado), -3 grama (hachura), -4 praça (piso em grade de 3 m)
+    // Longe, o desenho vira o tom médio dele (sem serrilhar); o tom de base separa a área do terreno.
+    float g, vis, avg, base;
+    if (cls > -2.5) { vec2 q = wp / 1.4, f = fract(q) - 0.5; float px = fwidth(q.x);
+      g = step(0.55, hash(floor(q))) * (1.0 - smoothstep(0.18, 0.18 + px, length(f))); vis = 1.0 - smoothstep(0.15, 0.4, px); avg = 0.05; base = 0.08; }
+    else if (cls > -3.5) { float h = (wp.x - wp.y) / 2.5, px = fwidth(h);
+      g = line((fract(h + 0.5) - 0.5) * 2.5, 0.07); vis = 1.0 - smoothstep(0.15, 0.4, px); avg = 0.06; base = 0.035; }
+    else { vec2 q = wp / 3.0, w = fwidth(q);
+      vec2 e = 1.0 - smoothstep(vec2(0.0), w, min(fract(q), 1.0 - fract(q)));
+      g = max(e.x, e.y); vis = 1.0 - smoothstep(0.1, 0.35, max(w.x, w.y)); avg = 0.1; base = 0.055; }
+    g = mix(avg, g, vis);
+    c = bg() + vec3(base) + vec3(0.13, 0.14, 0.16) * g;
+    cd = vec3(0.86 + base - 0.22 * g);
+  }
+  else if (cls < -0.5) { // terreno: o fundo, com grade fina de 50 m enquanto cabe em pixels
     vec2 q = wp / 50.0, w = fwidth(q);
     vec2 e = 1.0 - smoothstep(vec2(0.0), w, min(fract(q), 1.0 - fract(q)));
     float g = max(e.x, e.y) * (1.0 - smoothstep(0.08, 0.3, max(w.x, w.y)));
@@ -220,9 +236,9 @@ void main(){
   gl_FragColor = vec4(c * o, o); }`;
 // Luzes vistas do alto: tipo 0 farol, 1 lanterna, 2 pessoa. Disco de borda seca; perto da câmera some e o modelo assume.
 const AGENT_VS = `${FOG}
-attribute vec3 g; uniform mat4 m; uniform float dpr; varying float a; varying float k;
-void main(){ gl_Position = m * vec4(g.xy, g.z < 1.5 ? 1.0 : 1.6, 1.0);
-  a = max(fog(gl_Position.w), 0.3) * step(400.0, gl_Position.w); k = g.z; gl_PointSize = (g.z < 1.5 ? 3.0 : 2.0) * dpr; }`;
+attribute vec4 g; uniform mat4 m; uniform float dpr; varying float a; varying float k;
+void main(){ gl_Position = m * vec4(g.xy, g.z + (g.w < 1.5 ? 1.0 : 1.6), 1.0);
+  a = max(fog(gl_Position.w), 0.3) * step(400.0, gl_Position.w); k = g.w; gl_PointSize = (g.w < 1.5 ? 3.0 : 2.0) * dpr; }`;
 const AGENT_FS = `precision mediump float; varying float a; varying float k;
 void main(){ if (a <= 0.0 || length(gl_PointCoord - 0.5) > 0.5) discard;
   vec3 c = k < 0.5 ? vec3(1.0, 0.98, 0.92) : k < 1.5 ? vec3(1.0, 0.52, 0.5) : vec3(0.82, 0.86, 0.92);
@@ -347,7 +363,8 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
       const size = cidadeGeometry({ ...city, buildings: [], roads: [] }).size;
       const TOPO: Cam = { ...TOPO0, dist: local.topo };
       const marcos = MARCOS.map((m) => toMeters(city, size, m.lat, m.lon));
-      const geo = cidadeGeometry(city, budget.faces, marcos, { maxLines: budget.lines, sidewalks: budget.sidewalks });
+      const fb = faceBudget(city, budget.tris);
+      const geo = cidadeGeometry(city, fb.faces, marcos, { maxLines: budget.lines, maxRoofs: fb.roofs, sidewalks: budget.sidewalks });
       const net = rede(city);
 
       // O ônibus da câmera: na avenida, sempre pela rua mais reta.
@@ -415,7 +432,7 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, dn[0], dn[1], 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, density);
       };
       sense();
-      const deco = decoVertices(city, net);
+      const deco = decoVertices(city, net, Math.random, budget.trees);
       const upload = (data: Float32Array, usage: number) => {
         const b = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -542,17 +559,19 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
           gl.clearColor(sky[0], sky[1], sky[2], 0); // alfa 0: nada brilha onde só há fundo
           gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
           gl.disable(gl.BLEND); // o chão grava o alfa do brilho como está
-          let off = bind(progs.road, bufs.road, [["r", 4, 0], ["s", 4, 4]], 8, m);
+          const roadAttrs: [string, number, number][] = [["r", 4, 0], ["s", 4, 4], ["z", 1, 8]];
+          let off = bind(progs.road, bufs.road, roadAttrs, RIBBON, m);
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, tex);
           gl.uniform1i(uni(progs.road, "dens"), 0);
           sets(progs.road, { ...grow, lum, heat: fx.heat, dn, ring: [ringAt[0], ringAt[1], (time * 90) % 220, lum ? 0 : ringOn] });
-          gl.drawArrays(gl.TRIANGLES, 0, geo.ribbons.length / 8); // chão, sem profundidade: o resto cobre
+          gl.drawArrays(gl.TRIANGLES, 0, geo.bridgeFrom); // chão, sem profundidade: o resto cobre
+          gl.enable(gl.DEPTH_TEST); // tabuleiros das pontes, no alto: com profundidade
+          gl.drawArrays(gl.TRIANGLES, geo.bridgeFrom, geo.ribbons.length / RIBBON - geo.bridgeFrom);
           off();
           gl.enable(gl.BLEND);
 
           // Arestas, linhas soltas e modelos primeiro; as fachadas translúcidas vêm depois e apagam o que fica atrás delas.
-          gl.enable(gl.DEPTH_TEST);
           off = bind(progs.line, bufs.line, [["p", 4, 0]], 4, m);
           sets(progs.line, { ...grow, lum, maxH: Math.min(geo.maxH, 60), heat: fx.heat });
           gl.drawArrays(gl.LINES, 0, geo.lines.length / 4);
@@ -583,10 +602,10 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
           gl.disable(gl.POLYGON_OFFSET_FILL);
 
           if (people) {
-            off = bind(progs.agent, bufs.agent, [["g", 3, 0]], 3, m);
+            off = bind(progs.agent, bufs.agent, [["g", 4, 0]], 4, m);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
             sets(progs.agent, { dpr });
-            gl.drawArrays(gl.POINTS, 0, verts.length / 3); // luzes dos veículos e pessoas, vistas do alto
+            gl.drawArrays(gl.POINTS, 0, verts.length / 4); // luzes dos veículos e pessoas, vistas do alto
             off();
           }
           gl.depthMask(true);
