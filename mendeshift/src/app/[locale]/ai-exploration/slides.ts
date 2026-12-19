@@ -7,6 +7,12 @@ import type { Slide } from "@/_components/ai-exploration/sala";
 export async function getSlides(locale: string): Promise<Slide[]> {
   const t = await getServerTranslations(locale, "portfolio");
   const lang = locale === "pt" ? "pt" : "en";
+  const cityLabels = {
+    sector: t("lab_city_sector"), time: t("lab_city_time"), fps: "FPS",
+    sim: t("lab_city_sim"), vehicles: t("lab_city_vehicles"), people: t("lab_city_people"),
+    landmarks: t("lab_city_landmarks"), aerial: t("lab_city_aerial"), day: t("lab_city_day"), simulated: t("lab_city_simulated"),
+    intro: t("lab_city_intro"), buildings: t("lab_city_buildings"), roads: t("lab_city_roads"), heat: t("lab_city_heat"), low: t("lab_city_low"),
+  };
 
   // Proporções medidas nos arquivos em 2026-12-05: lab e agendamento 6536×4357, hero 6774×3387, estúdio 7752×4327.
   // As 5 imagens geradas + os 3 estudos WebGL, um por tela (molde: nicolaromei.com/ai-exploration).
@@ -22,11 +28,8 @@ export async function getSlides(locale: string): Promise<Slide[]> {
       link: { href: localeHref("/#about", locale), label: t("lab_open_studio") } },
     // Pôster = último quadro do passeio da cena, capturado em 2560×1440.
     { id: "cariacica", title: t("lab_city"), alt: t("lab_city_alt"), src: "/portfolio/lab/cariacica.webp", ratio: 16 / 9,
-      cidade: { src: "/cidade/cariacica-campo-grande.bin", labels: {
-        sector: t("lab_city_sector"), time: t("lab_city_time"), fps: "FPS",
-        sim: t("lab_city_sim"), vehicles: t("lab_city_vehicles"), people: t("lab_city_people"),
-        landmarks: t("lab_city_landmarks"), aerial: t("lab_city_aerial"), day: t("lab_city_day"), simulated: t("lab_city_simulated"),
-        intro: t("lab_city_intro"), buildings: t("lab_city_buildings"), roads: t("lab_city_roads"), heat: t("lab_city_heat"), low: t("lab_city_low"),
-        aria: t("lab_city_alt") } } },
+      cidade: { src: "/cidade/cariacica-campo-grande.bin", local: "cariacica", labels: { ...cityLabels, aria: t("lab_city_alt") } } },
+    { id: "vitoria", title: t("lab_city_vitoria"), alt: t("lab_city_vitoria_alt"), src: "/portfolio/lab/vitoria.webp", ratio: 16 / 9,
+      cidade: { src: "/cidade/vitoria-orla.bin", local: "vitoria", labels: { ...cityLabels, aria: t("lab_city_vitoria_alt") } } },
   ];
 }
