@@ -90,6 +90,8 @@ export function Sala({
   const sections = useRef<(HTMLElement | null)[]>([]);
   // O próximo slide só monta depois que a página carregou: a foto dele (até 3840 px) disputava a rede e a CPU do 1º.
   const [warm, setWarm] = useState(false);
+  // A cena 3D só liga no 1º gesto: até lá o pôster fica parado e a página carrega leve (Lighthouse; plano aprovado pelo Zeca, 2026-12-19).
+  const [gesto, setGesto] = useState(false);
   const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([0]));
   const root = useRef<HTMLDivElement>(null);
   const state = useRef({ index: 0, busy: false, last: 0 });
@@ -151,6 +153,14 @@ export function Sala({
         },
       });
     });
+  }, []);
+
+  useEffect(() => {
+    const evs = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+    const on = () => { setGesto(true); off(); };
+    const off = () => evs.forEach((e) => window.removeEventListener(e, on, true));
+    evs.forEach((e) => window.addEventListener(e, on, { capture: true, passive: true }));
+    return off;
   }, []);
 
   useEffect(() => {
@@ -285,8 +295,8 @@ export function Sala({
         <section key={s.id} ref={(el) => { sections.current[i] = el; }} className="sala-slide" aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
           {!near(i) ? null : s.cidade ? (
             <>
-              <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} quality={90} />
-              {i === index && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} local={s.cidade.local} labels={s.cidade.labels} />}
+              <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={75} />
+              {i === index && gesto && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} local={s.cidade.local} labels={s.cidade.labels} />}
             </>
           ) : s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
