@@ -797,6 +797,7 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
       tl?.kill();
       cleanupGl();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- local, MARCOS e AVENIDA vêm de LOCAIS[id] (constante): id basta
   }, [src, id, labels.vehicles, labels.people, labels.aerial, labels.day, labels.simulated, labels.buildings, labels.roads, labels.heat, labels.low]);
 
   return (
