@@ -7,7 +7,11 @@ export type Cidade = {
   /** oeste, sul, leste, norte (graus). */
   bbox: [number, number, number, number];
   buildings: { h: number; pts: Uint16Array }[];
-  roads: { c: number; pts: Uint16Array }[];
+  /** c: classe da via; ponte: 0 em terra, senão a chave em PONTE. */
+  roads: { c: number; pts: Uint16Array; ponte?: number }[];
+  /** Chão especial (k: 0 areia, 1 grama, 2 piso de praça ou quadra) e árvores do OSM (x, y quantizados). */
+  areas?: { k: number; pts: Uint16Array }[];
+  trees?: Uint16Array;
 };
 
 export function decodeCidade(buffer: ArrayBuffer): Cidade {
@@ -25,14 +29,74 @@ export function decodeCidade(buffer: ArrayBuffer): Cidade {
     return { k, pts };
   };
   const buildings = Array.from({ length: nb }, () => { const { k, pts } = read(); return { h: k, pts }; });
-  const roads = Array.from({ length: nr }, () => { const { k, pts } = read(); return { c: k, pts }; });
-  return { bbox, buildings, roads };
+  // Ponte: o perfil sobe e desce entre os vértices, então o trecho reto ganha um vértice a cada ~200 unidades (10–30 m).
+  const densify = (pts: Uint16Array) => {
+    const out: number[] = [pts[0], pts[1]];
+    for (let j = 2; j < pts.length; j += 2) {
+      const [x0, y0, x1, y1] = [pts[j - 2], pts[j - 1], pts[j], pts[j + 1]], n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 200);
+      for (let i = 1; i <= n; i++) out.push(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n));
+    }
+    return new Uint16Array(out);
+  };
+  const roads = Array.from({ length: nr }, () => { const { k, pts } = read(); return { c: k & 15, pts: k >> 4 ? densify(pts) : pts, ponte: k >> 4 }; });
+  if (o >= v.byteLength) return { bbox, buildings, roads }; // formato antigo (Cariacica): sem áreas nem árvores
+  const na = v.getUint32(o, true);
+  o += 4;
+  const areas = Array.from({ length: na }, () => read());
+  const nt = v.getUint32(o, true);
+  const trees = new Uint16Array(nt * 2);
+  for (let i = 0; i < nt * 2; i++) trees[i] = v.getUint16(o + 4 + i * 2, true);
+  return { bbox, buildings, roads, areas, trees };
 }
 
 /** Largura do asfalto por classe de rua, em metros; a classe 4 é a ferrovia (dois trilhos). [ESTIMATIVA] */
 export const ROAD_WIDTH = [16, 12, 9, 6, 2.4];
 /** Largura da calçada de cada lado, em metros (as pessoas andam no meio dela). */
 export const SIDEWALK = 3;
+
+/**
+ * Pontes com forma própria (chave = 4 bits altos da classe no binário; ver PONTES em scripts/cidade-osm.mjs).
+ * Terceira Ponte (pt.wikipedia.org/wiki/Terceira_Ponte, lida em 2026-12-19): vão principal com 70 m de altura, 260 m
+ * entre os pilares dele, 61 pilares. [ESTIMATIVA] o vão no meio do traçado e os demais pilares espaçados por igual.
+ * Ponte da Passagem: estaiada (OSM), dois mastros em "A" com cabos em leque (fotos do Zeca, 2026-12-19).
+ * [ESTIMATIVA] alturas tiradas das fotos: tabuleiro a 6 m, mastros 45 m acima dele, 8 cabos por lado.
+ */
+export const PONTE: Record<number, { h: number; pilares?: number; vao?: number; mastros?: number[]; mastro?: number; cabos?: number }> = {
+  1: { h: 70, pilares: 61, vao: 260 },
+  2: { h: 6, mastros: [0.36, 0.64], mastro: 45, cabos: 8 },
+};
+/** Espessura do tabuleiro das pontes (m). [ESTIMATIVA] */
+export const DECK = 2.5;
+const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+
+/**
+ * Eixo de cada ponte (as duas pontas mais distantes dos trechos dela) e a altura do tabuleiro num ponto: sobe das
+ * cabeceiras (0 m, emenda com a rua) até `h`; na Terceira Ponte fica em `h` ao longo do vão principal.
+ */
+export function pontes(c: Cidade) {
+  const { X, Y } = metros(c);
+  const eixos = new Map<number, { ax: number; ay: number; bx: number; by: number; L: number }>();
+  for (const id of new Set(c.roads.map((r) => r.ponte ?? 0))) {
+    if (!id || !PONTE[id]) continue;
+    const pts = c.roads.filter((r) => r.ponte === id).flatMap((r) => Array.from({ length: r.pts.length / 2 }, (_, j) => [X(r.pts[j * 2]), Y(r.pts[j * 2 + 1])]));
+    let best = [pts[0], pts[0]], bd = -1;
+    for (const a of pts) for (const b of pts) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (d > bd) { bd = d; best = [a, b]; } }
+    eixos.set(id, { ax: best[0][0], ay: best[0][1], bx: best[1][0], by: best[1][1], L: bd || 1 });
+  }
+  /** Posição ao longo do eixo (0 a 1). */
+  const t = (id: number, x: number, y: number) => {
+    const e = eixos.get(id);
+    if (!e) return 0;
+    return Math.min(1, Math.max(0, ((x - e.ax) * (e.bx - e.ax) + (y - e.ay) * (e.by - e.ay)) / (e.L * e.L)));
+  };
+  const z = (id: number | undefined, x: number, y: number) => {
+    const spec = id ? PONTE[id] : undefined, e = id ? eixos.get(id) : undefined;
+    if (!spec || !e) return 0;
+    const k = t(id!, x, y), d = Math.abs(k - 0.5) * e.L, plano = (spec.vao ?? 0) / 2;
+    return spec.h * (1 - smooth((d - plano) / (e.L / 2 - plano)));
+  };
+  return { eixos, t, z };
+}
 
 /** Tamanho da caixa em metros e conversão da posição quantizada para metros (centro = 0). */
 function metros(c: Cidade) {
@@ -49,7 +113,8 @@ function metros(c: Cidade) {
  * ligar exige guardar os nós internos no binário, se a simulação pedir conversões nesses pontos.
  */
 export type Rede = {
-  paths: { pts: Float32Array; cum: Float32Array; len: number; cls: number }[];
+  /** z: altura de cada vértice (0 em terra; o tabuleiro nas pontes). Classe 5: trilha de pedestre no contorno de praia e praça. */
+  paths: { pts: Float32Array; cum: Float32Array; len: number; cls: number; z: Float32Array }[];
   /** Chave da ponta → [rua, true se a ponta é o início da rua]. */
   links: Map<number, [number, boolean][]>;
   ends: [number, number][];
@@ -67,24 +132,30 @@ export type Semaforo = { x: number; y: number; ax: number; ay: number; off: numb
 /** Distância do eixo da rua ao meio da calçada (onde as pessoas andam). */
 const sidewalkAt = (cls: number) => ROAD_WIDTH[cls] / 2 + SIDEWALK / 2;
 
+/** Trilhas: só pessoas, andando sobre a linha (sem calçada). */
+export const TRILHA = 5;
+
 export function rede(c: Cidade): Rede {
   const { X, Y } = metros(c);
+  const elev = pontes(c);
   const links: Rede["links"] = new Map();
   const ends: Rede["ends"] = [];
-  const paths = c.roads.map(({ c: cls, pts }, i) => {
+  const paths = c.roads.map(({ c: cls, pts, ponte }, i) => {
     const k = pts.length / 2;
     const xy = new Float32Array(k * 2);
     const cum = new Float32Array(k);
+    const z = new Float32Array(k);
     for (let j = 0; j < k; j++) {
       xy[j * 2] = X(pts[j * 2]);
       xy[j * 2 + 1] = Y(pts[j * 2 + 1]);
+      z[j] = elev.z(ponte, xy[j * 2], xy[j * 2 + 1]);
       if (j) cum[j] = cum[j - 1] + Math.hypot(xy[j * 2] - xy[j * 2 - 2], xy[j * 2 + 1] - xy[j * 2 - 1]);
     }
     const key = (j: number) => pts[j * 2] * 65536 + pts[j * 2 + 1];
     ends.push([key(0), key(k - 1)]);
     // Ferrovia (classe 4) só é desenhada: não entra na rede.
     if (cls < 4) for (const [kk, start] of [[key(0), true], [key(k - 1), false]] as const) links.set(kk, [...(links.get(kk) ?? []), [i, start]]);
-    return { pts: xy, cum, len: cum[k - 1], cls };
+    return { pts: xy, cum, len: cum[k - 1], cls, z };
   });
 
   // Grade de 40 m com os trechos de todas as vias (meia largura + 0,5 m de folga para o corpo), para saber em que
@@ -116,6 +187,22 @@ export function rede(c: Cidade): Rede {
     if (p.cls < 4) for (let i = 0; i < free.length; i++) { const [x, y] = pose(p, i, side * sidewalkAt(p.cls)); free[i] = onRoad(x, y) ? 0 : 1; }
     return free;
   }) as [Uint8Array, Uint8Array]);
+  // Trilhas no contorno da praia e das praças (fechadas, sem ligação): as pessoas vão e voltam por elas.
+  for (const { pts } of c.areas ?? []) {
+    const k = pts.length / 2 + 1;
+    const xy = new Float32Array(k * 2), cum = new Float32Array(k);
+    for (let j = 0; j < k; j++) {
+      const q = j % (k - 1);
+      xy[j * 2] = X(pts[q * 2]);
+      xy[j * 2 + 1] = Y(pts[q * 2 + 1]);
+      if (j) cum[j] = cum[j - 1] + Math.hypot(xy[j * 2] - xy[j * 2 - 2], xy[j * 2 + 1] - xy[j * 2 - 1]);
+    }
+    if (cum[k - 1] < 40) continue;
+    const free = new Uint8Array(Math.floor(cum[k - 1]) + 1).fill(1);
+    paths.push({ pts: xy, cum, len: cum[k - 1], cls: TRILHA, z: new Float32Array(k) });
+    ends.push([-1, -1]);
+    walk.push([free, free]);
+  }
   // Semáforos: nós onde chegam 3 ou mais vias (sem a ferrovia) e pelo menos uma é principal ou secundária; no máximo 16,
   // a 150 m ou mais um do outro, os de vias maiores primeiro. [ESTIMATIVA] a posição dos semáforos reais não está no recorte.
   const lights: Semaforo[] = [], lightAt = new Map<number, Semaforo>();
@@ -154,7 +241,7 @@ const LANE = 2.2;
 
 /** Veículos preferem as vias principais; pessoas, as ruas locais. Ônibus só nas principais. Velocidade em m/s. [ESTIMATIVA] */
 export function spawnAgents(net: Rede, n: number, car: boolean, rand = Math.random): Agente[] {
-  const usable = net.paths.map((p, i) => [i, p.len * (car ? [1, 0.8, 0.5, 0.15] : [0.2, 0.4, 0.8, 1])[p.cls]] as const).filter(([, w]) => w > 0);
+  const usable = net.paths.map((p, i) => [i, p.len * (car ? [1, 0.8, 0.5, 0.15] : [0.2, 0.4, 0.8, 1, 0, 1.2])[p.cls]] as const).filter(([, w]) => w > 0);
   const total = usable.reduce((a, [, w]) => a + w, 0);
   return Array.from({ length: total > 0 ? n : 0 }, () => {
     let r = rand() * total;
@@ -165,7 +252,7 @@ export function spawnAgents(net: Rede, n: number, car: boolean, rand = Math.rand
     const v = car ? (8 + rand() * 8) * [1.3, 1.15, 1, 0.8][p.cls] * (t === 1 ? 0.7 : 1) : 1 + rand() * 0.8;
     const a: Agente = {
       car, t, path, s: rand() * p.len, dir: rand() < 0.5 ? 1 : -1, v, u: v,
-      o: car ? 0 : (rand() < 0.5 ? -1 : 1) * sidewalkAt(p.cls),
+      o: car || p.cls === TRILHA ? 0 : (rand() < 0.5 ? -1 : 1) * sidewalkAt(p.cls),
     };
     for (let i = 0; !car && i < 20 && !onSidewalk(net, a, a.s); i++) a.s = rand() * p.len; // pessoa nasce na calçada
     return a;
@@ -330,20 +417,20 @@ export function stepAgents(net: Rede, agents: Agente[], dt: number, rand = Math.
 }
 
 /** Ponto a `s` metros na rua, deslocado `o` metros para a esquerda do sentido da rua, e o sentido (dx, dy). */
-function pose(p: Rede["paths"][number], s: number, o: number): [number, number, number, number] {
+function pose(p: Rede["paths"][number], s: number, o: number): [number, number, number, number, number] {
   let lo = 0, hi = p.cum.length - 1;
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (p.cum[m] <= s) lo = m; else hi = m; }
   const seg = p.cum[hi] - p.cum[lo] || 1;
   const t = Math.min(1, Math.max(0, (s - p.cum[lo]) / seg));
   const dx = (p.pts[hi * 2] - p.pts[lo * 2]) / seg, dy = (p.pts[hi * 2 + 1] - p.pts[lo * 2 + 1]) / seg;
-  return [p.pts[lo * 2] + dx * seg * t - dy * o, p.pts[lo * 2 + 1] + dy * seg * t + dx * o, dx, dy];
+  return [p.pts[lo * 2] + dx * seg * t - dy * o, p.pts[lo * 2 + 1] + dy * seg * t + dx * o, dx, dy, p.z[lo] + (p.z[hi] - p.z[lo]) * t];
 }
 
-/** Posição do agente (faixa da direita ou calçada) e direção de marcha. */
-export function agentPose(net: Rede, a: Agente): [number, number, number, number] {
+/** Posição do agente (faixa da direita ou calçada), direção de marcha e altura do chão (tabuleiro na ponte). */
+export function agentPose(net: Rede, a: Agente): [number, number, number, number, number] {
   // Brasil: mão direita. Pessoas também: na calçada, cada sentido anda numa metade (ninguém passa através de ninguém).
-  const [x, y, dx, dy] = pose(net.paths[a.path], a.s, a.car ? -a.dir * LANE : a.o - a.dir * 0.55);
-  return [x, y, dx * a.dir, dy * a.dir];
+  const [x, y, dx, dy, z] = pose(net.paths[a.path], a.s, a.car ? -a.dir * LANE : a.o - a.dir * 0.55);
+  return [x, y, dx * a.dir, dy * a.dir, z];
 }
 
 /** Rua (até a classe `maxCls`) com o vértice mais perto do ponto: [rua, metros ao longo dela]; -1 se não há. */
@@ -360,15 +447,13 @@ export function nearestOnNet(net: Rede, x: number, y: number, maxCls = 3): [numb
 }
 
 /**
- * Luzes vistas do alto, um ponto nítido por agente (x, y, tipo): tipo 0 farol (branco, no sentido da rua),
+ * Luzes vistas do alto, um ponto nítido por agente (x, y, z do chão, tipo): tipo 0 farol (branco, no sentido da rua),
  * 1 lanterna (vermelho, no sentido contrário), 2 pessoa. Sem rastro: nada borra quando a câmera anda.
  */
-export function agentVertices(net: Rede, agents: Agente[], out = new Float32Array(agents.length * 3)) {
+export function agentVertices(net: Rede, agents: Agente[], out = new Float32Array(agents.length * 4)) {
   agents.forEach((a, i) => {
-    const [x, y] = agentPose(net, a);
-    out[i * 3] = x;
-    out[i * 3 + 1] = y;
-    out[i * 3 + 2] = a.car ? (a.dir === 1 ? 0 : 1) : 2;
+    const [x, y, , , z] = agentPose(net, a);
+    out.set([x, y, z, a.car ? (a.dir === 1 ? 0 : 1) : 2], i * 4);
   });
   return out;
 }
@@ -451,12 +536,12 @@ export function modelCapacity(agents: Agente[]): [number, number] {
 export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number, number], lines: Float32Array, tris: Float32Array): [number, number] {
   let nl = 0, nt = 0;
   for (const a of agents) {
-    const [x, y, hx, hy] = agentPose(net, a);
+    const [x, y, hx, hy, z] = agentPose(net, a);
     if (Math.hypot(x - eye[0], y - eye[1]) > (a.car ? MODEL_RANGE.vehicle : MODEL_RANGE.person)) continue;
     const put = (lx: number, ly: number, lz: number, k: number, out: Float32Array, o: number) => {
       out[o] = x + lx * hx - ly * hy;
       out[o + 1] = y + lx * hy + ly * hx;
-      out[o + 2] = lz;
+      out[o + 2] = lz + z;
       out[o + 3] = k;
     };
     const { segs, tris: t } = MODELOS[a.car ? a.t : 3];
@@ -526,13 +611,18 @@ export const ROOF = -1000;
  *   asfalto: cobre o cruzamento. Nas curvas e nas emendas de grau 2, meia-esquadria: as faixas seguem alinhadas.
  * marks: pontos (m) dos marcos; o prédio que contém cada um sai realçado e `markH` dá a altura dele (0 sem prédio).
  * Os `maxBuildings` maiores ganham faces; até `maxLines` prédios ganham arestas (os menores, só o contorno em linha:
- * densidade no horizonte sem triângulos). Sem `sidewalks`, o chão leva só o asfalto (um terço dos triângulos).
+ * densidade no horizonte sem triângulos) e até `maxRoofs` ganham telhado. Sem `sidewalks`, o chão leva só o asfalto
+ * (um terço dos triângulos).
+ * ribbons ganham a altura (9º valor: 0 em terra, o tabuleiro nas pontes); `bridgeFrom` é o primeiro vértice das
+ * pontes, que vão no fim para serem desenhadas com profundidade. Antes das calçadas, o chão das áreas (classe -2 areia,
+ * -3 grama, -4 piso). Pontes: tabuleiro, pilares, mastros e cabos entram nas arestas e nas faces (u = ROOF, sem janelas).
  */
 export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readonly (readonly [number, number])[] = [],
-  { maxLines = maxBuildings, sidewalks = true }: { maxLines?: number; sidewalks?: boolean } = {}) {
+  { maxLines = maxBuildings, sidewalks = true, maxRoofs = maxLines }: { maxLines?: number; sidewalks?: boolean; maxRoofs?: number } = {}) {
   const { sx, sy, X, Y } = metros(c);
+  const elev = pontes(c);
 
-  const buildings = c.buildings.slice(0, Math.max(maxBuildings, maxLines)).map(({ h, pts }) => {
+  const buildings = c.buildings.slice(0, Math.max(maxBuildings, maxLines, maxRoofs)).map(({ h, pts }) => {
     const xy = Array.from({ length: pts.length / 2 }, (_, i) => [X(pts[i * 2]), Y(pts[i * 2 + 1])] as [number, number]);
     // Anti-horário visto de cima: as paredes ficam de frente para fora (gl_FrontFacing).
     const area = xy.reduce((a, [x0, y0], i) => { const [x1, y1] = xy[(i + 1) % xy.length]; return a + x0 * y1 - x1 * y0; }, 0);
@@ -541,7 +631,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   const marked = marks.map(([x, y]) => buildings.findIndex(({ xy }) => contains(xy, x, y)));
 
   const solid = Math.min(buildings.length, maxBuildings);
-  const roofs = buildings.slice(0, solid).map(({ xy }) => earcut(xy));
+  const roofs = buildings.slice(0, Math.min(buildings.length, maxRoofs)).map(({ xy }) => earcut(xy));
   const count = (n: number) => buildings.slice(0, n).reduce((a, b) => a + b.xy.length, 0);
   const edges = count(solid);
   const lines = new Float32Array(count(Math.min(buildings.length, maxLines)) * 24);
@@ -577,8 +667,8 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   });
   const xyOf = (pts: Uint16Array) => Array.from({ length: pts.length / 2 }, (_, j) => [X(pts[j * 2]), Y(pts[j * 2 + 1])] as [number, number]);
   const unit = (x: number, y: number): [number, number] => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
-  const walks: number[] = [], asphalt: number[][] = [[], [], [], [], []];
-  c.roads.forEach(({ c: cls, pts }, rid) => {
+  const walks: number[] = [], asphalt: number[][] = [[], [], [], [], []], bridge: number[] = [];
+  c.roads.forEach(({ c: cls, pts, ponte }, rid) => {
     const half = ROAD_WIDTH[cls] / 2, xy = xyOf(pts), n = xy.length;
     // Por ponta: a via que continua (grau 2), se é cruzamento e o tamanho dele (meia largura da maior outra via + calçada).
     const ends = [0, n - 1].map((j) => {
@@ -612,19 +702,153 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
         const [ux, uy] = seg[j];
         const v = (i: number, e: number, o: number) => {
           const s = cum[i] + e;
-          return [xy[i][0] + ux * e + normals[i][0] * o, xy[i][1] + uy * e + normals[i][1] * o, o, k, s, da(s), db(s), rid];
+          const x = xy[i][0] + ux * e + normals[i][0] * o, y = xy[i][1] + uy * e + normals[i][1] * o;
+          return [x, y, o, k, s, da(s), db(s), rid, elev.z(ponte, x, y)];
         };
         const a = v(j, -e0, to), b = v(j, -e0, from), d = v(j + 1, e1, to), f = v(j + 1, e1, from);
         out.push(...a, ...b, ...d, ...d, ...b, ...f);
       }
     };
-    if (cls < 4 && sidewalks) for (const side of [1, -1]) strip(walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
-    strip(asphalt[cls], -half, half, cls, half);
+    // Na ponte, calçada e asfalto vão juntos para o fim (desenhados com profundidade); a calçada sempre, é a borda do tabuleiro.
+    const onBridge = !!ponte && !!PONTE[ponte];
+    if (cls < 4 && (sidewalks || onBridge)) for (const side of [1, -1]) strip(onBridge ? bridge : walks, half * side, (half + SIDEWALK) * side, cls + 10, 0);
+    strip(onBridge ? bridge : asphalt[cls], -half, half, cls, half);
   });
   const [gx, gy] = [sx / 2, sy / 2];
-  const ground = [[-gx, -gy], [gx, -gy], [gx, gy], [-gx, -gy], [gx, gy], [-gx, gy]].flatMap(([x, y]) => [x, y, 0, -1, 0, 1e4, 1e4, -1]);
-  const ribbons = new Float32Array([...ground, ...walks, ...asphalt.reverse().flat()]);
-  return { size: [sx, sy] as const, lines, faces, ribbons, maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)) };
+  const ground = [[-gx, -gy], [gx, -gy], [gx, gy], [-gx, -gy], [gx, gy], [-gx, gy]].flatMap(([x, y]) => [x, y, 0, -1, 0, 1e4, 1e4, -1, 0]);
+  const areas: number[] = [];
+  for (const { k, pts } of c.areas ?? []) {
+    const xy = xyOf(pts);
+    const a = xy.reduce((t, [x0, y0], i) => { const [x1, y1] = xy[(i + 1) % xy.length]; return t + x0 * y1 - x1 * y0; }, 0);
+    if (a < 0) xy.reverse();
+    for (const i of earcut(xy)) areas.push(xy[i][0], xy[i][1], 0, -2 - k, 0, 1e4, 1e4, -1, 0);
+  }
+  const before = [...ground, ...areas, ...walks, ...asphalt.reverse().flat()];
+  const ribbons = new Float32Array([...before, ...bridge]);
+  const extra = estruturas(c, elev);
+  return {
+    size: [sx, sy] as const, lines: concat(lines, extra.lines), faces: concat(faces, extra.faces), ribbons, bridgeFrom: before.length / RIBBON,
+    maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)),
+  };
+}
+
+/** Floats por vértice do chão (ribbons). */
+export const RIBBON = 9;
+
+/**
+ * Quantos prédios (os maiores primeiro) ganham paredes e quantos só telhado em `tris` triângulos: parede 2 por lado,
+ * telhado n − 2. `walls` é a fatia das paredes; o resto vai para telhados dos seguintes.
+ */
+export function faceBudget(c: Cidade, tris: number, walls = 0.45) {
+  let used = 0, faces = 0, roofs = 0;
+  for (const { pts } of c.buildings) {
+    const n = pts.length / 2;
+    if (used + 3 * n - 2 > tris * walls) break;
+    used += 3 * n - 2; faces++;
+  }
+  roofs = faces;
+  for (const { pts } of c.buildings.slice(faces)) {
+    if (used + pts.length / 2 - 2 > tris) break;
+    used += pts.length / 2 - 2; roofs++;
+  }
+  return { faces, roofs, tris: used };
+}
+const concat = (a: Float32Array, b: number[]) => { const out = new Float32Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
+
+/**
+ * Estrutura das pontes em arestas (x, y, z, 0) e faces (x, y, z, luz, ROOF): tabuleiro (laterais e fundo), guarda-corpo,
+ * pilares (Terceira Ponte) e mastros em "A" com cabos em leque (Ponte da Passagem). Ver PONTE.
+ */
+function estruturas(c: Cidade, elev: ReturnType<typeof pontes>) {
+  const { X, Y } = metros(c);
+  const lines: number[] = [], faces: number[] = [];
+  const L = (a: number[], b: number[]) => lines.push(...a, 0, ...b, 0);
+  const quad = (a: number[], b: number[], cc: number[], d: number[], light: number) => {
+    for (const p of [a, b, cc, a, cc, d]) faces.push(p[0], p[1], p[2], light, ROOF);
+  };
+  /** Caixa vertical de base quadrada (lado w, girada pelo rumo hx, hy) de z0 a z1: 4 faces e as arestas. */
+  const coluna = (x: number, y: number, hx: number, hy: number, w: number, d: number, z0: number, z1: number) => {
+    const c4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [x + (hx * i * d - hy * j * w) / 2, y + (hy * i * d + hx * j * w) / 2]);
+    c4.forEach((p, i) => {
+      const q = c4[(i + 1) % 4];
+      quad([p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1], 0.35 + 0.3 * (i % 2));
+      L([p[0], p[1], z0], [p[0], p[1], z1]);
+      L([p[0], p[1], z1], [q[0], q[1], z1]);
+    });
+  };
+  const roads = c.roads.map((r, i) => [r, i] as const).filter(([r]) => r.ponte && PONTE[r.ponte]);
+  const pathsOf = (id: number) => roads.filter(([r]) => r.ponte === id).map(([r]) => {
+    const xy = Array.from({ length: r.pts.length / 2 }, (_, j) => [X(r.pts[j * 2]), Y(r.pts[j * 2 + 1])]);
+    return { xy, half: ROAD_WIDTH[r.c] / 2 + SIDEWALK };
+  });
+  /** Onde o trecho cruza a posição k (0 a 1) do eixo: ponto e rumo. */
+  const at = (id: number, xy: number[][], k: number) => {
+    for (let j = 0; j + 1 < xy.length; j++) {
+      const t0 = elev.t(id, xy[j][0], xy[j][1]), t1 = elev.t(id, xy[j + 1][0], xy[j + 1][1]);
+      if ((k - t0) * (k - t1) > 0 || t0 === t1) continue;
+      const f = (k - t0) / (t1 - t0), l = Math.hypot(xy[j + 1][0] - xy[j][0], xy[j + 1][1] - xy[j][1]) || 1;
+      return { x: xy[j][0] + (xy[j + 1][0] - xy[j][0]) * f, y: xy[j][1] + (xy[j + 1][1] - xy[j][1]) * f, hx: (xy[j + 1][0] - xy[j][0]) / l, hy: (xy[j + 1][1] - xy[j][1]) / l };
+    }
+    return null;
+  };
+  for (const id of elev.eixos.keys()) {
+    const spec = PONTE[id], e = elev.eixos.get(id)!;
+    for (const { xy, half } of pathsOf(id)) {
+      // Tabuleiro: laterais e fundo, guarda-corpo a 1,1 m.
+      for (let j = 0; j + 1 < xy.length; j++) {
+        const [x0, y0] = xy[j], [x1, y1] = xy[j + 1], l = Math.hypot(x1 - x0, y1 - y0) || 1;
+        const nx = -(y1 - y0) / l * half, ny = (x1 - x0) / l * half;
+        const z0 = elev.z(id, x0, y0), z1 = elev.z(id, x1, y1);
+        if (z0 < 0.5 && z1 < 0.5) continue;
+        const e0 = [[x0 + nx, y0 + ny], [x0 - nx, y0 - ny]], e1 = [[x1 + nx, y1 + ny], [x1 - nx, y1 - ny]];
+        for (const s of [0, 1]) {
+          quad([...e0[s], z0 - DECK], [...e1[s], z1 - DECK], [...e1[s], z1], [...e0[s], z0], 0.45);
+          L([...e0[s], z0 + 1.1], [...e1[s], z1 + 1.1]);
+          L([...e0[s], z0 - DECK], [...e1[s], z1 - DECK]);
+        }
+        quad([...e0[0], z0 - DECK], [...e0[1], z0 - DECK], [...e1[1], z1 - DECK], [...e1[0], z1 - DECK], 0.2);
+      }
+    }
+    if (spec.pilares) {
+      // Pilares: os dois do vão principal (mais grossos) e os demais espaçados por igual onde o tabuleiro passa de 3 m.
+      const vao = (spec.vao ?? 0) / e.L, ks = [0.5 - vao / 2, 0.5 + vao / 2];
+      const resto = spec.pilares - 2, livre = 1 - vao;
+      for (let i = 0; i < resto; i++) { const k = ((i + 0.5) / resto) * livre; ks.push(k < 0.5 - vao / 2 ? k : k + vao); }
+      for (const k of ks) for (const { xy, half } of pathsOf(id)) {
+        const p = at(id, xy, k);
+        if (!p) continue;
+        const z = elev.z(id, p.x, p.y) - DECK;
+        if (z < 3) continue;
+        const main = k === ks[0] || k === ks[1];
+        for (const side of [-0.5, 0.5]) coluna(p.x - p.hy * half * side, p.y + p.hx * half * side, p.hx, p.hy, main ? 6 : 3, main ? 9 : 4, 0, z);
+        coluna(p.x, p.y, p.hx, p.hy, half * 2, 2, z - 2, z); // travessa sob o tabuleiro
+      }
+    }
+    if (spec.mastros && spec.mastro) {
+      const ps = pathsOf(id);
+      for (const k of spec.mastros) {
+        const at2 = ps.map(({ xy, half }) => ({ p: at(id, xy, k), half })).filter((q) => q.p);
+        if (!at2.length) continue;
+        const cx = at2.reduce((a, q) => a + q.p!.x, 0) / at2.length, cy = at2.reduce((a, q) => a + q.p!.y, 0) / at2.length;
+        const { hx, hy } = at2[0].p!, deck = elev.z(id, cx, cy), top = deck + spec.mastro;
+        // Pernas do "A" nas bordas de dentro das pistas (ou ±6 m numa pista só), unidas no topo, com uma travessa.
+        const gap = at2.length > 1 ? Math.max(6, Math.hypot(at2[0].p!.x - at2[1].p!.x, at2[0].p!.y - at2[1].p!.y) / 2 - at2[0].half) : 6;
+        for (const s of [-1, 1]) {
+          const bx = cx - hy * gap * s, by = cy + hx * gap * s;
+          for (const o of [-0.8, 0.8]) L([bx + hx * o, by + hy * o, deck], [cx + hx * o, cy + hy * o, top]);
+          L([bx, by, deck], [cx, cy, top]);
+          const f = 0.62;
+          L([bx + (cx - bx) * f, by + (cy - by) * f, deck + spec.mastro * f], [cx - hy * gap * -s * (1 - f), cy + hx * gap * -s * (1 - f), deck + spec.mastro * f]);
+        }
+        // Cabos em leque: do alto do mastro a pontos do tabuleiro dos dois lados, em cada pista.
+        for (const { p } of at2) for (const dir of [-1, 1]) for (let i = 1; i <= (spec.cabos ?? 0); i++) {
+          const d = (i / (spec.cabos ?? 1)) * spec.mastro * 1.7 * dir, x = p!.x + hx * d, y = p!.y + hy * d;
+          L([cx, cy, top - 1 - i * 1.6], [x, y, elev.z(id, x, y) + 1]);
+        }
+      }
+    }
+  }
+  return { lines, faces };
 }
 
 /**
@@ -632,15 +856,17 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
  * vértices (LINES): x, y, z, tipo, fase, a, b. Tipos: 0 traço "//" ao lado das avenidas; 1 régua vertical (com marcas
  * de 3 m) nos prédios mais altos; 2 traço horizontal no ar, que corre no rumo (a, b); 3 marca que sobe a régua até a
  * altura a; 4 foco do semáforo (fase: defasagem; a: 0 no eixo que abre primeiro, CYCLE/2 no outro, como `lightState`);
- * 5 poste e braço do semáforo. [ESTIMATIVA] posição e quantidade das linhas: composição, não dado.
+ * 5 poste e braço do semáforo; 6 árvores (as do OSM e, nas áreas verdes sem nenhuma, espalhadas) e bancos nas praças.
+ * [ESTIMATIVA] posição e quantidade das linhas soltas, das árvores espalhadas e dos bancos: composição, não dado.
+ * `maxTrees` limita as árvores (celular).
  */
-export function decoVertices(c: Cidade, net: Rede, rand = Math.random): Float32Array {
+export function decoVertices(c: Cidade, net: Rede, rand = Math.random, maxTrees = Infinity): Float32Array {
   const { sx, sy, X, Y } = metros(c);
   const v: number[] = [];
   const seg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, k: number, f: number, a = 0, b = 0) =>
     v.push(x0, y0, z0, k, f, a, b, x1, y1, z1, k, f, a, b);
   net.paths.forEach((p) => {
-    if (p.cls > 1) return;
+    if (p.cls > 1 || p.z.some((z) => z > 0)) return; // na ponte, nada no chão embaixo dela
     const off = ROAD_WIDTH[p.cls] / 2 + SIDEWALK + 1.5;
     for (let s = 30, i = 0; s + 3 < p.len; s += 60, i++)
       for (const j of [0, 1]) {
@@ -661,6 +887,43 @@ export function decoVertices(c: Cidade, net: Rede, rand = Math.random): Float32A
     const [a, b] = rand() < 0.5 ? [1, 0] : [0, 1];
     seg(x, y, z, x + a * l, y + b * l, z, 2, rand(), a, b);
   }
+  // Árvore: tronco e copa em dois aros cruzados (6 lados); banco: assento e dois pés.
+  const tree = (x: number, y: number, h: number) => {
+    const r = h * 0.38, zc = h * 0.72;
+    seg(x, y, 0, x, y, zc - r * 0.5, 6, 0);
+    for (let i = 0; i < 6; i++) {
+      const a0 = (i / 6) * Math.PI * 2, a1 = ((i + 1) / 6) * Math.PI * 2;
+      seg(x + Math.cos(a0) * r, y, zc + Math.sin(a0) * r, x + Math.cos(a1) * r, y, zc + Math.sin(a1) * r, 6, 0);
+      seg(x, y + Math.cos(a0) * r, zc + Math.sin(a0) * r, x, y + Math.cos(a1) * r, zc + Math.sin(a1) * r, 6, 0);
+    }
+  };
+  const trees: [number, number][] = [];
+  for (let i = 0; i + 1 < (c.trees?.length ?? 0); i += 2) trees.push([X(c.trees![i]), Y(c.trees![i + 1])]);
+  for (const { k, pts } of c.areas ?? []) {
+    if (k === 0) continue;
+    const xy = Array.from({ length: pts.length / 2 }, (_, j) => [X(pts[j * 2]), Y(pts[j * 2 + 1])] as [number, number]);
+    const xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const inArea = (x: number, y: number) => contains(xy, x, y);
+    // Área verde sem árvore do OSM: uma a cada ~220 m², no máximo 40.
+    if (k === 1 && !trees.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && inArea(x, y))) {
+      const n = Math.min(40, Math.round(((x1 - x0) * (y1 - y0)) / 220));
+      for (let i = 0, tries = 0; i < n && tries < n * 4; tries++) {
+        const x = x0 + rand() * (x1 - x0), y = y0 + rand() * (y1 - y0);
+        if (inArea(x, y)) { trees.push([x, y]); i++; }
+      }
+    }
+    // Bancos: até 6 por praça ou parque.
+    for (let i = 0, tries = 0; i < 6 && tries < 24; tries++) {
+      const x = x0 + rand() * (x1 - x0), y = y0 + rand() * (y1 - y0), a = rand() * Math.PI, dx = Math.cos(a) * 0.9, dy = Math.sin(a) * 0.9;
+      if (!inArea(x, y)) continue;
+      seg(x - dx, y - dy, 0.45, x + dx, y + dy, 0.45, 6, 0);
+      for (const f of [-0.8, 0.8]) seg(x + dx * f, y + dy * f, 0, x + dx * f, y + dy * f, 0.45, 6, 0);
+      i++;
+    }
+  }
+  const step = Math.max(1, trees.length / maxTrees);
+  for (let i = 0; i < trees.length; i += step) { const [x, y] = trees[Math.floor(i)]; tree(x, y, 6 + ((x * 7.13 + y * 3.7) % 4 + 4) % 4); }
   for (const l of net.lights)
     for (const { path, end } of l.arms) {
       const p = net.paths[path], [, , dx, dy] = pose(p, end ? p.len : 0, 0);
