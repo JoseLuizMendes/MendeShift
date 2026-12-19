@@ -9,7 +9,7 @@ import {
 } from "@/lib/cidade";
 
 /**
- * Cena 3D de Campo Grande, Cariacica (sala AI Exploration), em WebGL próprio, sem Three.js.
+ * Cena 3D de um recorte real (Campo Grande, Cariacica; orla de Vitória) da sala AI Exploration, em WebGL próprio, sem Three.js.
  * Molde: o vídeo de referência que o Zeca mandou em 2026-12-18. Cidade em raio-x de linha clara com brilho, janelas
  * acesas, chão com grade, câmera que desce à rua, voo rasante, mapa térmico das vias, anel de varredura nos marcos e
  * HUD de varredura. Abertura: a pergunta, a rota se desenha e os prédios sobem do chão em onda. Uma vez por volta, a
@@ -31,23 +31,54 @@ export type CidadeLabels = {
 
 type Marco = { name: string; osm: string; lat: number; lon: number };
 
-/** Marcos na ordem do passeio: nome e ponto do OpenStreetMap (recorte baixado em 2026-12-18). */
-export const MARCOS: Marco[] = [
-  { name: "Terminal de Campo Grande", osm: "way/92736142", lat: -20.346051, lon: -40.396677 },
-  { name: "Hospital São Francisco", osm: "way/366601657", lat: -20.339843, lon: -40.390022 },
-  { name: "Praça Getúlio Vargas", osm: "way/471649376", lat: -20.341214, lon: -40.388281 },
-  { name: "Santuário Bom Pastor", osm: "node/2135506684", lat: -20.3435379, lon: -40.3902404 },
-  { name: "Ferrovia Centro-Atlântica", osm: "node/1026347843", lat: -20.3446568, lon: -40.3859955 }, // nó da way/154098085
-  { name: "Faculdade Multivix", osm: "way/681681323", lat: -20.344743, lon: -40.381692 },
-  { name: "Centro Administrativo da Prefeitura", osm: "way/1345252874", lat: -20.337886, lon: -40.379004 },
-  { name: "Faculdade Pio XII", osm: "way/681682015", lat: -20.338537, lon: -40.384741 },
-];
-/** O ônibus que a câmera acompanha sai deste ponto da avenida (OSM way/37739614). */
-const AVENIDA = { name: "Av. Expedito Garcia", lat: -20.338877, lon: -40.392531 };
+type Local = {
+  cidade: string; bairro: string; uf: string;
+  /** Marcos na ordem do passeio: nome e ponto do OpenStreetMap. */
+  marcos: Marco[];
+  /** O ônibus que a câmera acompanha sai deste ponto da avenida. */
+  avenida: { name: string; lat: number; lon: number };
+  /** Distância da câmera no alto (m): o recorte inteiro na tela. */
+  topo: number;
+};
+
+export const LOCAIS = {
+  // Recorte baixado em 2026-12-18.
+  cariacica: {
+    cidade: "Cariacica", bairro: "Campo Grande", uf: "ES", topo: 3200,
+    marcos: [
+      { name: "Terminal de Campo Grande", osm: "way/92736142", lat: -20.346051, lon: -40.396677 },
+      { name: "Hospital São Francisco", osm: "way/366601657", lat: -20.339843, lon: -40.390022 },
+      { name: "Praça Getúlio Vargas", osm: "way/471649376", lat: -20.341214, lon: -40.388281 },
+      { name: "Santuário Bom Pastor", osm: "node/2135506684", lat: -20.3435379, lon: -40.3902404 },
+      { name: "Ferrovia Centro-Atlântica", osm: "node/1026347843", lat: -20.3446568, lon: -40.3859955 }, // nó da way/154098085
+      { name: "Faculdade Multivix", osm: "way/681681323", lat: -20.344743, lon: -40.381692 },
+      { name: "Centro Administrativo da Prefeitura", osm: "way/1345252874", lat: -20.337886, lon: -40.379004 },
+      { name: "Faculdade Pio XII", osm: "way/681682015", lat: -20.338537, lon: -40.384741 },
+    ],
+    avenida: { name: "Av. Expedito Garcia", lat: -20.338877, lon: -40.392531 }, // OSM way/37739614
+  },
+  // Orla de Vitória (marcos escolhidos pelo Zeca, 2026-12-19; pontos do OSM baixados no mesmo dia), de norte a sul.
+  vitoria: {
+    cidade: "Vitória", bairro: "Orla", uf: "ES", topo: 4300, // recorte de ~3,1 × 4,4 km
+    marcos: [
+      { name: "Ponte da Passagem", osm: "way/51846966", lat: -20.285911, lon: -40.30375 },
+      { name: "Praça dos Namorados", osm: "way/450349863", lat: -20.299771, lon: -40.291351 },
+      { name: "Curva da Jurema", osm: "way/48741792", lat: -20.306466, lon: -40.28839 },
+      { name: "Ilha do Boi", osm: "node/539749775", lat: -20.310544, lon: -40.280725 },
+      { name: "Shopping Vitória", osm: "way/51522385", lat: -20.312626, lon: -40.288159 },
+      { name: "Assembleia Legislativa", osm: "relation/3663161", lat: -20.31216, lon: -40.289967 },
+      { name: "Tribunal de Justiça", osm: "way/51521252", lat: -20.313968, lon: -40.29226 },
+      { name: "Praça do Papa", osm: "way/223264720", lat: -20.317325, lon: -40.294565 },
+      { name: "Terceira Ponte", osm: "way/48496350", lat: -20.321403, lon: -40.284198 },
+    ],
+    avenida: { name: "Reta da Penha", lat: -20.2888656, lon: -40.3037685 }, // Av. N. Sra. da Penha, OSM way/541225019
+  },
+} satisfies Record<string, Local>;
+export type LocalId = keyof typeof LOCAIS;
 
 type Cam = Orbita & { fov: number };
-// Começo e fim de cada volta do passeio: o recorte todo (~3 × 2 km) visto do alto.
-const TOPO: Cam = { tx: 0, ty: 0, az: -15, el: 58, dist: 3200, fov: 40 };
+// Começo e fim de cada volta do passeio: o recorte todo visto do alto (dist vem do local).
+const TOPO0: Omit<Cam, "dist"> = { tx: 0, ty: 0, az: -15, el: 58, fov: 40 };
 // Câmera atrás do ônibus: alvo 20 m à frente dele, olho a ~6 m do chão.
 const RUA = { ahead: 20, el: 9, dist: 40, fov: 52 };
 // Celular x computador. [ESTIMATIVA] faces dos maiores prédios + chão (sem calçada no celular) + modelos, dentro do teto
@@ -285,7 +316,9 @@ function blend(a: Cam, b: Cam, t: number): Cam {
 
 type HudKey = "coords" | "fps" | "time" | "sim" | "cap" | "fov" | "hdg" | "rng" | "alt" | "top" | "loop";
 
-export default function CidadeCena({ src, labels }: { src: string; labels: CidadeLabels }) {
+export default function CidadeCena({ src, local: id, labels }: { src: string; local: LocalId; labels: CidadeLabels }) {
+  const local: Local = LOCAIS[id];
+  const { marcos: MARCOS, avenida: AVENIDA } = local;
   const canvas = useRef<HTMLCanvasElement>(null);
   const hud = useRef<Partial<Record<HudKey | "altMark" | "bar", HTMLElement | null>>>({});
   const tags = useRef<(HTMLElement | null)[]>([]);
@@ -312,6 +345,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       const city = decodeCidade(buf);
       const budget = matchMedia("(pointer: coarse)").matches ? BUDGET.coarse : BUDGET.fine;
       const size = cidadeGeometry({ ...city, buildings: [], roads: [] }).size;
+      const TOPO: Cam = { ...TOPO0, dist: local.topo };
       const marcos = MARCOS.map((m) => toMeters(city, size, m.lat, m.lon));
       const geo = cidadeGeometry(city, budget.faces, marcos, { maxLines: budget.lines, sidewalks: budget.sidewalks });
       const net = rede(city);
@@ -611,8 +645,8 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         put("coords", `${Math.abs(lat).toFixed(4)} S  ${Math.abs(lon).toFixed(4)} W`);
         put("alt", `ALT ${String(Math.round(alt)).padStart(4, "0")} M`);
         put("cap", day ? `${AVENIDA.name}. ${labels.day}.` : phase === "street" ? `${AVENIDA.name}. ${Math.round(hero.u * 3.6)} km/h.`
-          : phase === "low" ? `${labels.low}. ${AVENIDA.name}.` : phase === "heat" ? `${labels.heat}. Campo Grande. ${labels.simulated}.`
-          : phase === "intro" || phase === "aerial" ? `${labels.aerial}. Campo Grande.` : `${MARCOS[phase].name}.`);
+          : phase === "low" ? `${labels.low}. ${AVENIDA.name}.` : phase === "heat" ? `${labels.heat}. ${local.bairro}. ${labels.simulated}.`
+          : phase === "intro" || phase === "aerial" ? `${labels.aerial}. ${local.bairro}.` : `${MARCOS[phase].name}.`);
         put("fov", cam.fov.toFixed(1));
         put("hdg", String(Math.round((((cam.az % 360) + 360) % 360))).padStart(3, "0"));
         put("rng", String(Math.round(cam.dist)));
@@ -763,7 +797,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       tl?.kill();
       cleanupGl();
     };
-  }, [src, labels.vehicles, labels.people, labels.aerial, labels.day, labels.simulated, labels.buildings, labels.roads, labels.heat, labels.low]);
+  }, [src, id, labels.vehicles, labels.people, labels.aerial, labels.day, labels.simulated, labels.buildings, labels.roads, labels.heat, labels.low]);
 
   return (
     <div className="cidade" ref={box}>
@@ -775,7 +809,7 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
         ))}
       </div>
       {/* Abertura: a pergunta, digitada em passos secos. */}
-      <p className="cidade-intro" aria-hidden="true"><span>{labels.intro} <em>Cariacica</em>?</span></p>
+      <p className="cidade-intro" aria-hidden="true"><span>{labels.intro} <em>{local.cidade}</em>?</span></p>
       <div className="cidade-marcos" aria-hidden="true">
         {Array.from({ length: TAGS }, (_, i) => (
           <span key={i} className="cidade-p" ref={(n) => { pTags.current[i] = n; }}><span /></span>
@@ -784,8 +818,8 @@ export default function CidadeCena({ src, labels }: { src: string; labels: Cidad
       {/* HUD no molde do vídeo: cantoneiras, setor e hora no alto, régua de altitude, marcos, legenda, câmera e volta embaixo. */}
       <div className="cidade-hud" aria-hidden="true">
         <i className="c tl" /><i className="c tr" /><i className="c bl" /><i className="c br" />
-        <p className="h-top"><span>RX · Campo Grande</span> <span ref={(n) => { hud.current.top = n; }} /></p>
-        <div className="h-tl"><small>{labels.sector} · Cariacica ES</small><b>Campo Grande</b><span ref={(n) => { hud.current.coords = n; }} /><span ref={(n) => { hud.current.alt = n; }} /></div>
+        <p className="h-top"><span>RX · {local.bairro}</span> <span ref={(n) => { hud.current.top = n; }} /></p>
+        <div className="h-tl"><small>{labels.sector} · {local.cidade} {local.uf}</small><b>{local.bairro}</b><span ref={(n) => { hud.current.coords = n; }} /><span ref={(n) => { hud.current.alt = n; }} /></div>
         <div className="h-tr"><small>{labels.time} · BRT</small><b ref={(n) => { hud.current.time = n; }} />
           <span>{labels.fps} <span ref={(n) => { hud.current.fps = n; }}>—</span></span>
           <span>{labels.sim} · <span ref={(n) => { hud.current.sim = n; }} /></span></div>
