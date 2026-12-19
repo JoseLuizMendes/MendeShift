@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import {
-  agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, ROAD_WIDTH, ROOF,
-  clearOverlaps, decoVertices, faceBudget, modelar, RIBBON, type Modelo, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
+  agentPose, agentVertices, modelCapacity, modelVertices, nearestOnNet, project, ROAD_WIDTH, ROOF,
+  clearOverlaps, RIBBON, type Modelo, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
 } from "@/lib/cidade";
+import type { Montada, Pedido } from "./cidade-worker";
 
 /**
  * Cena 3D de um recorte real (Campo Grande, Cariacica; orla de Vitória) da sala AI Exploration, em WebGL próprio, sem Three.js.
@@ -379,18 +380,18 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
     (async () => {
       const gl = el.getContext("webgl", { antialias: false, alpha: false, depth: false, powerPreference: "low-power" });
       if (!gl) return; // sem WebGL: o pôster fica (O9)
-      const buf = await fetch(src).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(r.status)));
-      if (!alive) return;
-      const city = decodeCidade(buf);
       const budget = matchMedia("(pointer: coarse)").matches ? BUDGET.coarse : BUDGET.fine;
-      const size = cidadeGeometry({ ...city, buildings: [], roads: [] }).size;
-      const marcos = MARCOS.map((m) => toMeters(city, size, m.lat, m.lon));
+      const worker = new Worker(new URL("./cidade-worker.ts", import.meta.url));
+      const pedido: Pedido = { src: new URL(src, location.href).href, marcos: MARCOS.map(({ lat, lon, modelo }) => ({ lat, lon, modelo })), budget };
+      const pronto = await new Promise<Montada>((ok, falha) => {
+        worker.onmessage = ({ data }) => (data.erro ? falha(new Error(data.erro)) : ok(data));
+        worker.onerror = falha;
+        worker.postMessage(pedido);
+      }).finally(() => worker.terminate());
+      if (!alive) return;
+      const { city, size, marcos, geo, net, deco } = pronto;
       // O drone mira o meio dos marcos (no centro do recorte de Vitória só há mar).
       const TOPO: Cam = { ...TOPO0, dist: local.topo, tx: marcos.reduce((a, m) => a + m[0], 0) / marcos.length, ty: marcos.reduce((a, m) => a + m[1], 0) / marcos.length };
-      const mod = modelar(city, marcos, MARCOS.map((m) => m.modelo));
-      const fb = faceBudget(mod.cidade, budget.tris);
-      const geo = cidadeGeometry(mod.cidade, fb.faces, marcos, { maxLines: budget.lines, maxRoofs: fb.roofs, sidewalks: budget.sidewalks, extra: mod });
-      const net = rede(city);
 
       // O ônibus da câmera: na avenida, sempre pela rua mais reta.
       const [heroPath, heroS] = nearestOnNet(net, ...toMeters(city, size, AVENIDA.lat, AVENIDA.lon), 1);
@@ -424,7 +425,7 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
       count();
       const nf = new Intl.NumberFormat("pt-BR");
       if (hud.current.top) hud.current.top.textContent =
-        `${nf.format(city.buildings.length)} ${labels.buildings} · ${nf.format(city.roads.length)} ${labels.roads} · OSM + Overture · ${(size[0] / 1000).toFixed(1)} × ${(size[1] / 1000).toFixed(1)} km`;
+        `${nf.format(city.nb)} ${labels.buildings} · ${nf.format(city.nr)} ${labels.roads} · OSM + Overture · ${(size[0] / 1000).toFixed(1)} × ${(size[1] / 1000).toFixed(1)} km`;
 
       // fwidth (linhas nítidas sem serrilhar): extensão do WebGL 1 presente em praticamente todo aparelho; sem ela, o pôster fica.
       if (!gl.getExtension("OES_standard_derivatives")) throw new Error("sem OES_standard_derivatives");
@@ -457,7 +458,6 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, dn[0], dn[1], 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, density);
       };
       sense();
-      const deco = decoVertices(city, net, Math.random, budget.trees);
       const upload = (data: Float32Array, usage: number) => {
         const b = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, b);
