@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { encode, extract, overtureBuildings, parseOsm, simplify } from "../../scripts/cidade-osm.mjs";
 import {
   agentPose, agentVertices, cidadeGeometry, decodeCidade, earcut, modelCapacity, modelVertices, nearestOnNet, project, rede, ROOF, spawnAgents,
-  clearOverlaps, CYCLE, decoVertices, faceBudget, RIBBON, lightState, overlap, stepAgents, toLatLon, VEHICLE_LEN, VEHICLE_W, toMeters, viewProjection, type Agente, type Cidade,
+  clearOverlaps, CYCLE, decoVertices, faceBudget, modelar, RIBBON, lightState, overlap, stepAgents, toLatLon, VEHICLE_LEN, VEHICLE_W, toMeters, viewProjection, type Agente, type Cidade,
 } from "./cidade";
 
 const BOX: [number, number, number, number] = [-40.4, -20.35, -40.38, -20.33];
@@ -397,5 +397,20 @@ describe("simplificação, orçamento de faces, pontes e áreas", () => {
     expect(g.ribbons[6 * RIBBON + 3]).toBe(-2);
     expect(Math.max(...z)).toBeGreaterThan(60);
     expect(g.faces.length).toBeGreaterThan(0); // tabuleiro e pilares
+  });
+});
+
+describe("modelo dos marcos", () => {
+  it("parte o prédio do marco em blocos de alturas próprias, põe o corpo redondo na frente e devolve cúpula e abóbada", () => {
+    const sq = new Uint16Array([30000, 30000, 35535, 30000, 35535, 35535, 30000, 35535]);
+    const c: Cidade = { bbox: BOX, buildings: [{ h: 3, pts: new Uint16Array([0, 0, 10, 0, 10, 10]) }, { h: 9, pts: sq }], roads: [] };
+    const size = cidadeGeometry(c).size, mark = toMeters(c, size, -20.34, -40.39);
+    const m = modelar(c, [mark], [{ h: 10, partes: [{ n: [0, 1], d: 0, h: 30 }], cilindros: [{ c: [0, 0], r: 5, h: 12, cupula: 4 }],
+      abobadas: [{ a: [-20, 0], b: [20, 0], r: 3, z: 10 }] }]);
+    expect(m.cidade.buildings.map((b) => [b.h, !!b.marco])).toEqual([[30, true], [10, true], [12, true], [3, false]]);
+    expect(Math.max(...m.faces.filter((_, i) => i % 5 === 2))).toBeCloseTo(16, 5); // topo da cúpula
+    expect(m.lines.length).toBeGreaterThan(0);
+    const g = cidadeGeometry(m.cidade, Infinity, [mark], { extra: m });
+    expect(g.faces.length).toBeGreaterThan(cidadeGeometry(m.cidade).faces.length);
   });
 });
