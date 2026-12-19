@@ -1,14 +1,14 @@
 /**
- * Gera o arquivo binário da cena 3D de Cariacica (sala AI Exploration).
+ * Gera o arquivo binário das cenas 3D da sala AI Exploration (Cariacica e Vitória).
  * Ruas: OpenStreetMap. Prédios: Overture Maps (OSM + Google Open Buildings + Microsoft ML Buildings),
  * porque o OSM tem só ~230 prédios mapeados em Campo Grande e o Overture tem ~4.500 (~12 mil no recorte ampliado).
  * Licença ODbL; o crédito das fontes aparece na cena.
  *
  * Roda à mão, fora do build:
- *   node scripts/cidade-osm.mjs                          # ruas e prédios do OSM pela Overpass
- *   node scripts/cidade-osm.mjs recorte.osm              # lê um XML do OSM já baixado (Overpass ou API /map)
- *   node scripts/cidade-osm.mjs recorte.osm predios.geojson  # prédios do Overture no lugar dos do OSM
- * Os prédios do Overture saem da CLI oficial (pip install overturemaps):
+ *   node scripts/cidade-osm.mjs cariacica                          # ruas e prédios do OSM pela Overpass
+ *   node scripts/cidade-osm.mjs cariacica recorte.osm              # lê um XML do OSM já baixado (Overpass ou API /map)
+ *   node scripts/cidade-osm.mjs vitoria recorte.osm predios.geojson  # prédios do Overture no lugar dos do OSM
+ * Os prédios do Overture saem da CLI oficial (pip install overturemaps), com a caixa do recorte:
  *   overturemaps download --bbox=-40.4005,-20.3505,-40.3715,-20.3325 -f geojson --type=building -o predios.geojson
  *
  * Formato (little-endian), lido por src/lib/cidade.ts:
@@ -21,10 +21,15 @@ import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 
-// Campo Grande, Cariacica (relação OSM 1875571, Nominatim em 2026-12-18) e os bairros em volta: ~3 × 2 km, para a cidade
-// encher o horizonte como no vídeo de referência (Zeca, 2026-12-18).
-export const BBOX = [-40.4005, -20.3505, -40.3715, -20.3325];
-export const OUT = "public/cidade/cariacica-campo-grande.bin";
+export const RECORTES = {
+  // Campo Grande, Cariacica (relação OSM 1875571, Nominatim em 2026-12-18) e os bairros em volta: ~3 × 2 km, para a cidade
+  // encher o horizonte como no vídeo de referência (Zeca, 2026-12-18).
+  cariacica: { bbox: [-40.4005, -20.3505, -40.3715, -20.3325], out: "public/cidade/cariacica-campo-grande.bin" },
+  // Orla de Vitória (escolha do Zeca, 2026-12-19): da Ponte da Passagem (OSM way/51846966) à cabeceira da Terceira Ponte
+  // (way/48496350), da Reta da Penha à Ilha do Boi. ~3,1 × 4,4 km.
+  vitoria: { bbox: [-40.308, -20.3235, -40.278, -20.2835], out: "public/cidade/vitoria-orla.bin" },
+};
+export const BBOX = RECORTES.cariacica.bbox;
 
 // 0 principal, 1 secundária, 2 terciária, 3 local; 4 ferrovia (em uso ou desativada, só desenho).
 const ROAD_CLASS = { motorway: 0, trunk: 0, primary: 0, secondary: 1, tertiary: 2, residential: 3, unclassified: 3, living_street: 3 };
@@ -129,10 +134,13 @@ async function download([w, s, e, n]) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [osm, geojson] = process.argv.slice(2);
-  const xml = osm ? readFileSync(osm, "utf8") : await download(BBOX);
+  const [nome, osm, geojson] = process.argv.slice(2);
+  const recorte = RECORTES[nome];
+  if (!recorte) throw new Error(`recorte desconhecido: ${nome} (use ${Object.keys(RECORTES).join(" ou ")})`);
+  const { bbox, out: OUT } = recorte;
+  const xml = osm ? readFileSync(osm, "utf8") : await download(bbox);
   const predios = geojson ? overtureBuildings(JSON.parse(readFileSync(geojson, "utf8"))) : null;
-  const city = extract(parseOsm(xml), BBOX, predios);
+  const city = extract(parseOsm(xml), bbox, predios);
   const bin = encode(city);
   mkdirSync("public/cidade", { recursive: true });
   writeFileSync(OUT, bin);
