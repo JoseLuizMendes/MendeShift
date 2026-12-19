@@ -6,7 +6,7 @@ describe("LAB_PASTAS", () => {
   it("cada slide está em uma pasta só", () => {
     const ids = LAB_PASTAS.flatMap((p) => [...p.ids]);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual([...labStudies.map((s) => s.id), "graphite", "signal", "wardrobe", "cariacica"]);
+    expect(ids).toEqual([...labStudies.map((s) => s.id), "graphite", "signal", "wardrobe", "cariacica", "vitoria"]);
   });
   it("acha a pasta de um slide", () => {
     expect(pastaDe("cariacica")).toBe("projetos-3d");
