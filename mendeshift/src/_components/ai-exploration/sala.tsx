@@ -10,7 +10,7 @@ import { gsap } from "gsap";
 import { ShaderImage } from "@/_components/shader-image";
 import { prefersReducedMotion } from "@/lib/motion";
 import { measure, type Tone } from "./contrast";
-import type { CidadeLabels } from "./cidade-cena";
+import type { CidadeLabels, LocalId } from "./cidade-cena";
 
 // Chunk próprio, baixado só quando o slide da cidade está na tela (Playbook WebGL O2).
 const CidadeCena = dynamic(() => import("./cidade-cena"), { ssr: false });
@@ -32,7 +32,7 @@ export type Slide = {
   link?: { href: string; label: string };
   shader?: { position?: number; wardrobeSrc?: string };
   /** Cena 3D por cima do pôster (src). Com movimento reduzido, só o pôster. */
-  cidade?: { src: string; labels: CidadeLabels };
+  cidade?: { src: string; local: LocalId; labels: CidadeLabels };
   /** Largura ÷ altura do arquivo. Define o tamanho baixado (ver coverSizes). */
   ratio: number;
 };
@@ -286,7 +286,7 @@ export function Sala({
           {!near(i) ? null : s.cidade ? (
             <>
               <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} quality={90} />
-              {i === index && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} labels={s.cidade.labels} />}
+              {i === index && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} local={s.cidade.local} labels={s.cidade.labels} />}
             </>
           ) : s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
