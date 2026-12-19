@@ -125,16 +125,16 @@ void main(){ float o = min(1.0, a * (1.0 + 1.2 * f));
 const FACE_VS = `${GROW}
 attribute vec4 p; attribute float u; uniform mat4 m;
 varying float z; varying float sh; varying float fl; varying float d; varying float uu;
-varying float dn;
-void main(){ gl_Position = m * vec4(p.xy, p.z * rise(p.xy), 1.0); fl = step(1.5, p.w); sh = p.w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; dn = dense(d); }`;
+varying float dn; varying vec2 wp;
+void main(){ gl_Position = m * vec4(p.xy, p.z * rise(p.xy), 1.0); fl = step(1.5, p.w); sh = p.w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; dn = dense(d); wp = p.xy; }`;
 const HALF = ROAD_WIDTH.map((w) => (w / 2).toFixed(2)); // meia largura do asfalto, para o shader
 const HIGHP = "#extension GL_OES_standard_derivatives : enable\nprecision highp float;";
 // Detalhe (grade, faixa) só enquanto cabe em pixels: com fwidth, some antes de serrilhar ou tremer.
 const FACE_FS = `${HIGHP}
 ${BG} ${ACC} ${FOG} ${HASH}
-uniform float heat; varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float dn;
+uniform float heat; varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float dn; varying vec2 wp;
 void main(){
-  float f = fog(d), g = 0.0, lit = 0.0;
+  float f = fog(d), g = 0.0, lit = 0.0, roof = step(uu, ${ROOF + 1}.0);
   if (uu > ${ROOF + 1}.0 && gl_FrontFacing) {
     vec2 q = vec2(uu / 2.6, z / 3.0), w = fwidth(q);
     vec2 e = 1.0 - smoothstep(vec2(0.0), w, min(fract(q), 1.0 - fract(q))); // 1 na linha, ~1 px de largura
@@ -147,7 +147,11 @@ void main(){
   lit *= 1.0 - lum;
   vec3 fill = mix(bg(), mix(vec3(0.035, 0.038, 0.047) * (0.8 + 0.4 * sh) + ACC * 0.07 * fl, vec3(0.97 - 0.12 * fl) * (0.86 + 0.14 * sh), lum), f);
   fill += mix(vec3(1.0, 0.86, 0.7), ACC, fl) * 0.75 * lit;
-  float a = mix(max(0.55, lit), 0.82, lum); // de dia, fachada branca quase opaca
+  // Telhado: laje mais clara e quase opaca, com hachura diagonal de 2 m enquanto cabe em pixels (o marco no acento).
+  float h = (wp.x + wp.y) / 2.0, hp = fwidth(h);
+  float hatch = (1.0 - smoothstep(0.04, 0.04 + hp, abs(fract(h + 0.5) - 0.5))) * (1.0 - smoothstep(0.2, 0.5, hp)) * dn;
+  fill = mix(fill, mix(mix(vec3(0.085, 0.09, 0.1), ACC * 0.16, fl) + vec3(0.06) * hatch, vec3(0.9 - 0.12 * fl - 0.08 * hatch), lum), roof * f);
+  float a = mix(mix(max(0.55, lit), 0.82, lum), 0.92, roof); // de dia, fachada branca quase opaca
   vec3 grid = mix(mix(vec3(0.62, 0.66, 0.74), ACC, fl), vec3(0.6), lum);
   gl_FragColor = vec4(grid * g + fill * a * (1.0 - g), g + a * (1.0 - g)); // alfa pré-multiplicado
 }`;
