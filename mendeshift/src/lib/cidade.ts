@@ -6,7 +6,8 @@
 export type Cidade = {
   /** oeste, sul, leste, norte (graus). */
   bbox: [number, number, number, number];
-  buildings: { h: number; pts: Uint16Array }[];
+  /** marco: parte do modelo de um marco (`modelar`), realçada no acento. */
+  buildings: { h: number; pts: Uint16Array; marco?: boolean }[];
   /** c: classe da via; ponte: 0 em terra, senão a chave em PONTE. */
   roads: { c: number; pts: Uint16Array; ponte?: number }[];
   /** Chão especial (k: 0 areia, 1 grama, 2 piso de praça ou quadra) e árvores do OSM (x, y quantizados). */
@@ -561,6 +562,82 @@ export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number
   return [nl, nt];
 }
 
+/**
+ * Forma de um marco, em metros a partir do ponto dele (x leste, y norte). [ESTIMATIVA] tudo pelas fotos.
+ * h: altura do prédio; partes: o lado n·p > d do contorno vira um bloco de altura h (na ordem, cada uma do que sobrou);
+ * cilindros: corpo redondo de raio r até h, com cúpula de altura `cupula`; abobadas: meio cilindro de raio r sobre z, de a a b.
+ */
+export type Modelo = {
+  h?: number;
+  partes?: { n: [number, number]; d: number; h: number }[];
+  cilindros?: { c: [number, number]; r: number; h: number; cupula?: number }[];
+  abobadas?: { a: [number, number]; b: [number, number]; r: number; z: number }[];
+};
+
+/** Recorta o polígono no semiplano n·p ≥ d (Sutherland–Hodgman). */
+function corte(xy: [number, number][], [nx, ny]: [number, number], d: number) {
+  const out: [number, number][] = [], f = ([x, y]: [number, number]) => nx * x + ny * y - d;
+  xy.forEach((p, i) => {
+    const q = xy[(i + 1) % xy.length], fp = f(p), fq = f(q);
+    if (fp >= 0) out.push(p);
+    if (fp * fq < 0) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  });
+  return out;
+}
+
+/**
+ * Troca o prédio que contém cada marco pelo modelo dele: blocos e corpos redondos entram na frente da lista (ganham
+ * paredes no orçamento) e marcados; cúpulas e abóbadas saem em arestas e faces para `cidadeGeometry` (opção extra).
+ */
+export function modelar(c: Cidade, marks: readonly (readonly [number, number])[], modelos: readonly (Modelo | undefined)[]) {
+  const { sx, sy, X, Y } = metros(c);
+  const q = (x: number, y: number) => [Math.round((x / sx + 0.5) * 65535), Math.round((y / sy + 0.5) * 65535)];
+  const lines: number[] = [], faces: number[] = [], front: Cidade["buildings"] = [], gone = new Set<number>();
+  const L = (a: number[], b: number[]) => lines.push(...a, 1, ...b, 1);
+  const quad = (a: number[], b: number[], cc: number[], d: number[], light: number) => {
+    for (const p of [a, b, cc, a, cc, d]) faces.push(p[0], p[1], p[2], light + 2, ROOF);
+  };
+  const add = (xy: [number, number][], h: number, [mx, my]: readonly [number, number]) => {
+    if (xy.length >= 3) front.push({ h, marco: true, pts: new Uint16Array(xy.flatMap(([x, y]) => q(x + mx, y + my))) });
+  };
+  modelos.forEach((m, k) => {
+    if (!m) return;
+    const [mx, my] = marks[k];
+    const b = c.buildings.findIndex(({ pts }, i) => !gone.has(i) && contains(Array.from({ length: pts.length / 2 }, (_, j) => [X(pts[j * 2]), Y(pts[j * 2 + 1])]), mx, my));
+    if (b >= 0) {
+      gone.add(b);
+      let rest = Array.from({ length: c.buildings[b].pts.length / 2 }, (_, j) => [X(c.buildings[b].pts[j * 2]) - mx, Y(c.buildings[b].pts[j * 2 + 1]) - my] as [number, number]);
+      for (const { n, d, h } of m.partes ?? []) { add(corte(rest, n, d), h, marks[k]); rest = corte(rest, [-n[0], -n[1]], -d); }
+      add(rest, m.h ?? c.buildings[b].h, marks[k]);
+    }
+    for (const { c: [cx, cy], r, h, cupula = 0 } of m.cilindros ?? []) {
+      const ring = (rr: number) => Array.from({ length: 20 }, (_, i) => [cx + mx + rr * Math.cos((i / 20) * Math.PI * 2), cy + my + rr * Math.sin((i / 20) * Math.PI * 2)]);
+      add(ring(r).map(([x, y]) => [x - mx, y - my]), h, marks[k]);
+      // Cúpula: 4 anéis até o topo; meridianos a cada 4 lados.
+      const rows = [0, 1, 2, 3, 4].map((i) => { const a = (i / 4) * (Math.PI / 2); return ring(r * Math.cos(a)).map(([x, y]) => [x, y, h + cupula * Math.sin(a)]); });
+      if (cupula > 0) rows.slice(1).forEach((row, i) => row.forEach((p, j) => {
+        const a = rows[i][j], bb = rows[i][(j + 1) % 20], cc = row[(j + 1) % 20];
+        quad(a, bb, cc, p, 0.6 + 0.35 * Math.cos((j / 20) * Math.PI * 2 - 0.8));
+        if (j % 4 === 0) L(a, p);
+      }));
+    }
+    for (const { a, b: e, r, z } of m.abobadas ?? []) {
+      const [ax, ay, bx, by] = [a[0] + mx, a[1] + my, e[0] + mx, e[1] + my], l = Math.hypot(bx - ax, by - ay) || 1;
+      const [nx, ny] = [-(by - ay) / l, (bx - ax) / l];
+      const arc = (x: number, y: number) => Array.from({ length: 9 }, (_, i) => { const t = (i / 8) * Math.PI; return [x + nx * r * Math.cos(t), y + ny * r * Math.cos(t), z + r * Math.sin(t)]; });
+      const steps = Math.max(1, Math.round(l / 20)), arcs = Array.from({ length: steps + 1 }, (_, s) => arc(ax + ((bx - ax) * s) / steps, ay + ((by - ay) * s) / steps));
+      arcs.forEach((cur, s) => {
+        cur.slice(1).forEach((p, i) => L(cur[i], p)); // arco (costela) a cada ~20 m
+        if (s === 0) return;
+        const prev = arcs[s - 1];
+        for (let i = 0; i < 8; i++) quad(prev[i], cur[i], cur[i + 1], prev[i + 1], 0.55 + 0.4 * Math.sin(((i + 0.5) / 8) * Math.PI));
+      });
+      for (const i of [0, 4, 8]) L(arcs[0][i], arcs[steps][i]); // bordas e cumeeira
+    }
+  });
+  return { cidade: { ...c, buildings: [...front, ...c.buildings.filter((_, i) => !gone.has(i))] }, lines, faces };
+}
+
 /** O polígono (em metros) contém o ponto? */
 function contains(xy: [number, number][], x: number, y: number) {
   let c = false;
@@ -618,15 +695,16 @@ export const ROOF = -1000;
  * -3 grama, -4 piso). Pontes: tabuleiro, pilares, mastros e cabos entram nas arestas e nas faces (u = ROOF, sem janelas).
  */
 export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readonly (readonly [number, number])[] = [],
-  { maxLines = maxBuildings, sidewalks = true, maxRoofs = maxLines }: { maxLines?: number; sidewalks?: boolean; maxRoofs?: number } = {}) {
+  { maxLines = maxBuildings, sidewalks = true, maxRoofs = maxLines, extra: orn = { lines: [], faces: [] } }:
+  { maxLines?: number; sidewalks?: boolean; maxRoofs?: number; extra?: { lines: number[]; faces: number[] } } = {}) {
   const { sx, sy, X, Y } = metros(c);
   const elev = pontes(c);
 
-  const buildings = c.buildings.slice(0, Math.max(maxBuildings, maxLines, maxRoofs)).map(({ h, pts }) => {
+  const buildings = c.buildings.slice(0, Math.max(maxBuildings, maxLines, maxRoofs)).map(({ h, pts, marco }) => {
     const xy = Array.from({ length: pts.length / 2 }, (_, i) => [X(pts[i * 2]), Y(pts[i * 2 + 1])] as [number, number]);
     // Anti-horário visto de cima: as paredes ficam de frente para fora (gl_FrontFacing).
     const area = xy.reduce((a, [x0, y0], i) => { const [x1, y1] = xy[(i + 1) % xy.length]; return a + x0 * y1 - x1 * y0; }, 0);
-    return { h, xy: area < 0 ? xy.reverse() : xy };
+    return { h, xy: area < 0 ? xy.reverse() : xy, marco };
   });
   const marked = marks.map(([x, y]) => buildings.findIndex(({ xy }) => contains(xy, x, y)));
 
@@ -640,7 +718,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   let maxH = 1;
   buildings.forEach(({ h, xy }, b) => {
     maxH = Math.max(maxH, h);
-    const flag = marked.includes(b) ? 1 : 0;
+    const flag = marked.includes(b) || buildings[b].marco ? 1 : 0;
     const face = b < solid;
     for (const i of roofs[b] ?? []) { faces.set([xy[i][0], xy[i][1], h, 0.999 + 2 * flag, ROOF], r); r += 5; }
     let u = (b * 7.31) % 40; // cada prédio começa as janelas num ponto diferente
@@ -727,7 +805,7 @@ export function cidadeGeometry(c: Cidade, maxBuildings = Infinity, marks: readon
   const ribbons = new Float32Array([...before, ...bridge]);
   const extra = estruturas(c, elev);
   return {
-    size: [sx, sy] as const, lines: concat(lines, extra.lines), faces: concat(faces, extra.faces), ribbons, bridgeFrom: before.length / RIBBON,
+    size: [sx, sy] as const, lines: concat(lines, [...extra.lines, ...orn.lines]), faces: concat(faces, [...extra.faces, ...orn.faces]), ribbons, bridgeFrom: before.length / RIBBON,
     maxH, markH: marked.map((b) => (b >= 0 ? buildings[b].h : 0)),
   };
 }
