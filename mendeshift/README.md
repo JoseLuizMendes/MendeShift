@@ -23,7 +23,8 @@ pnpm build   # build de produção
 | `src/lib/` | Dados e regras: blog, projetos, leads, chat, currículo, rate limit, metadados |
 | `content/blog/` | Posts em MDX, uma pasta por post com `pt.mdx` e `en.mdx` |
 | `messages/` | Textos da interface em pt e en (next-intl) |
-| `scripts/` | Rascunho EN do blog e dicas de compilação do V8 |
+| `scripts/` | Rascunho EN do blog, dicas de compilação do V8 e gerador das cidades 3D (`cidade-osm.mjs`) |
+| `public/cidade/` | Binários das cidades 3D (Cariacica e Vitória) |
 | `docs/` | Guias de go-live, domínio e SEO |
 
 ## Variáveis de ambiente
@@ -97,7 +98,46 @@ Cada post é uma pasta em `content/blog/<id>/` com `pt.mdx` e `en.mdx`. O frontm
 
 ## AI Exploration
 
-`/ai-exploration` mostra cinco estudos visuais com miniaturas, setas e gesto de deslizar, e o prompt de cada imagem para copiar. Títulos, textos alternativos (pt e en) e prompts ficam em `src/lib/lab-studies.ts`; os originais, em WebP de 6.536 × 4.357 px, em `public/portfolio/lab/`.
+`/ai-exploration` abre na tela de pastas; cada pasta tem sala própria em `/ai-exploration/<pasta>` (no sitemap). As pastas e a ordem dos slides ficam em `src/lib/lab-pastas.ts`, e cada slide mora em uma pasta só (há teste). Links antigos `/ai-exploration#<id>` abrem a pasta certa (`lab-hash-redirect.tsx`).
+
+| Pasta | Rota | Conteúdo |
+| --- | --- | --- |
+| Galeria de IA | `galeria-ia` | Cinco estudos visuais com o prompt de cada imagem para copiar. Títulos, textos alternativos (pt e en) e prompts em `src/lib/lab-studies.ts`; originais em WebP de 6.536 × 4.357 px em `public/portfolio/lab/` |
+| Imagens interativas | `imagens-interativas` | Fotos do site com shader WebGL (`ShaderImage`) |
+| Projetos 3D | `projetos-3d` | Cenas 3D de Cariacica e de Vitória (seção abaixo) |
+
+A sala (`src/_components/ai-exploration/sala.tsx`) passa os slides com setas, miniaturas e gesto de deslizar. Os slides são montados em `src/app/[locale]/ai-exploration/slides.ts`.
+
+## Projetos 3D: cidades em WebGL
+
+Dois recortes reais reconstruídos em 3D: Campo Grande, em Cariacica (~3 × 2 km, 11.784 prédios e 1.047 vias), e a orla de Vitória (~3,1 × 6,3 km, 22.325 prédios, 2.260 vias, praias, praças e 10.598 árvores). Renderer WebGL 1 próprio, sem Three.js.
+
+- **Cena:** `src/_components/ai-exploration/cidade-cena.tsx`. Prédios em raio-x com telhados, vias com faixa, zebra e semáforos, pontes elevadas com pilares, chão de areia, grama e praça, árvores e bancos. Abre em vista de drone com névoa até o horizonte e faz um passeio com GSAP atrás de um ônibus na avenida principal. Uma vez por volta, a mesma cena aparece de dia por 2 s (branco e cinza). HUD com coordenadas, FPS, marcos e o sensor demográfico (densidade simulada de pedestres por via).
+- **Simulação:** carros, ônibus, motos e pessoas andam sobre as ruas reais, com mão de direção, fila, semáforo e pessoas só na calçada; nada atravessa nada.
+- **Marcos:** 8 em Cariacica e 9 em Vitória, realçados no vermelho do site. Shopping Vitória, Assembleia Legislativa e Tribunal de Justiça têm modelo próprio (blocos com alturas, cúpula e abóbadas, recortados no contorno do prédio), feito a partir de fotos.
+- **Dados e geometria:** `src/lib/cidade.ts` lê o binário, simplifica, monta a geometria dentro do orçamento e roda a simulação; `src/lib/cidade.test.ts` cobre essa camada.
+- **Desempenho:** a cena só carrega no slide ativo (import dinâmico) e liga no primeiro gesto do visitante (mouse, toque, rolagem ou tecla); até lá fica o pôster de `public/portfolio/lab/`. A geometria é montada num Web Worker (`cidade-worker.ts`). Teto de triângulos de 50 mil no celular e 100 mil no desktop, até 200 draw calls, e modo leve se o quadro cair abaixo de 30 FPS. Sem WebGL ou com movimento reduzido, fica o pôster. No build local, o Lighthouse de `/ai-exploration/projetos-3d` deu 89 no celular e 99 no desktop.
+- **Créditos:** "© OpenStreetMap contributors" (ODbL) e "Overture Maps (Google Open Buildings, Microsoft)" aparecem na própria cena.
+
+### Gerar os dados de novo
+
+O binário sai de `scripts/cidade-osm.mjs`, que roda à mão, fora do build. Ruas, áreas e árvores vêm do OpenStreetMap; prédios, do Overture Maps (o OSM tem poucos prédios mapeados nesses bairros).
+
+```bash
+node scripts/cidade-osm.mjs cariacica                              # baixa ruas e prédios do OSM
+node scripts/cidade-osm.mjs vitoria recorte.osm predios.geojson    # recorte salvo + prédios do Overture
+```
+
+Os prédios do Overture saem da CLI oficial (`pip install overturemaps`, `overturemaps download --bbox=… -f geojson --type=building`). O formato do binário está descrito no topo do script.
+
+## Cases em túnel
+
+Na home e em `/projetos`, os cases aparecem num túnel em fragment shader (`src/_components/work-tunnel.tsx`) cujas paredes são as capas dos projetos. A rolagem avança a câmera, o hover destaca o case e o clique abre a página dele. Os links também vão no HTML do servidor, e quem não tem WebGL ou pediu menos movimento vê a lista comum (`work-views.tsx`).
+
+## Visão de IA e construção pelos agentes
+
+- **Pessoa · IA** (`src/_components/ai-view.tsx`): controle fixo embaixo em todas as páginas. Em "IA", uma onda de pontos cobre a página e abre o leitor com o Markdown real do site (`/llms.txt`).
+- **Agentic build** (`src/_components/agentic-build.tsx`): na primeira descida da sessão, as seções abaixo do hero começam vazias e os agentes "mendebot" constroem cada peça quando ela chega à tela.
 
 ## SEO e domínio
 
