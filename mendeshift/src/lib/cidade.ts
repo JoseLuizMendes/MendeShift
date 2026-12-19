@@ -566,6 +566,7 @@ export function modelVertices(net: Rede, agents: Agente[], eye: readonly [number
  * Forma de um marco, em metros a partir do ponto dele (x leste, y norte). [ESTIMATIVA] tudo pelas fotos.
  * h: altura do prédio; partes: o lado n·p > d do contorno vira um bloco de altura h (na ordem, cada uma do que sobrou);
  * cilindros: corpo redondo de raio r até h, com cúpula de altura `cupula`; abobadas: meio cilindro de raio r sobre z, de a a b.
+ * Cilindros e abóbadas ficam dentro do contorno do prédio, a 2 m da borda: o raio encolhe e a abóbada é aparada.
  */
 export type Modelo = {
   h?: number;
@@ -600,17 +601,31 @@ export function modelar(c: Cidade, marks: readonly (readonly [number, number])[]
   const add = (xy: [number, number][], h: number, [mx, my]: readonly [number, number]) => {
     if (xy.length >= 3) front.push({ h, marco: true, pts: new Uint16Array(xy.flatMap(([x, y]) => q(x + mx, y + my))) });
   };
+  /** Distância do ponto à borda do contorno; negativa fora dele. */
+  const room = (xy: [number, number][], x: number, y: number) => {
+    let d = Infinity;
+    xy.forEach(([ax, ay], i) => {
+      const [bx, by] = xy[(i + 1) % xy.length], l2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l2));
+      d = Math.min(d, Math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay)));
+    });
+    return contains(xy, x, y) ? d : -d;
+  };
   modelos.forEach((m, k) => {
     if (!m) return;
     const [mx, my] = marks[k];
+    let outline: [number, number][] | null = null;
     const b = c.buildings.findIndex(({ pts }, i) => !gone.has(i) && contains(Array.from({ length: pts.length / 2 }, (_, j) => [X(pts[j * 2]), Y(pts[j * 2 + 1])]), mx, my));
     if (b >= 0) {
       gone.add(b);
       let rest = Array.from({ length: c.buildings[b].pts.length / 2 }, (_, j) => [X(c.buildings[b].pts[j * 2]) - mx, Y(c.buildings[b].pts[j * 2 + 1]) - my] as [number, number]);
+      outline = rest;
       for (const { n, d, h } of m.partes ?? []) { add(corte(rest, n, d), h, marks[k]); rest = corte(rest, [-n[0], -n[1]], -d); }
       add(rest, m.h ?? c.buildings[b].h, marks[k]);
     }
-    for (const { c: [cx, cy], r, h, cupula = 0 } of m.cilindros ?? []) {
+    for (const { c: [cx, cy], r: r0, h, cupula = 0 } of m.cilindros ?? []) {
+      const r = outline ? Math.min(r0, room(outline, cx, cy) - 2) : r0;
+      if (r < 2) continue;
       const ring = (rr: number) => Array.from({ length: 20 }, (_, i) => [cx + mx + rr * Math.cos((i / 20) * Math.PI * 2), cy + my + rr * Math.sin((i / 20) * Math.PI * 2)]);
       add(ring(r).map(([x, y]) => [x - mx, y - my]), h, marks[k]);
       // Cúpula: 4 anéis até o topo; meridianos a cada 4 lados.
@@ -621,7 +636,18 @@ export function modelar(c: Cidade, marks: readonly (readonly [number, number])[]
         if (j % 4 === 0) L(a, p);
       }));
     }
-    for (const { a, b: e, r, z } of m.abobadas ?? []) {
+    for (const { a: a0, b: e0, r, z } of m.abobadas ?? []) {
+      // Aparada no maior trecho de a a b que fica todo a r + 2 m dentro do contorno (passo de 1 m).
+      let a = a0, e = e0;
+      if (outline) {
+        const L0 = Math.hypot(e0[0] - a0[0], e0[1] - a0[1]), n = Math.ceil(L0), at = (i: number) => [a0[0] + ((e0[0] - a0[0]) * i) / n, a0[1] + ((e0[1] - a0[1]) * i) / n] as [number, number];
+        let best = [0, -1], run = -1;
+        for (let i = 0; i <= n; i++) {
+          if (room(outline, ...at(i)) >= r + 2) { if (run < 0) run = i; if (i - run > best[1] - best[0]) best = [run, i]; } else run = -1;
+        }
+        if (best[1] - best[0] < 8) continue;
+        [a, e] = [at(best[0]), at(best[1])];
+      }
       const [ax, ay, bx, by] = [a[0] + mx, a[1] + my, e[0] + mx, e[1] + my], l = Math.hypot(bx - ax, by - ay) || 1;
       const [nx, ny] = [-(by - ay) / l, (bx - ax) / l];
       const arc = (x: number, y: number) => Array.from({ length: 9 }, (_, i) => { const t = (i / 8) * Math.PI; return [x + nx * r * Math.cos(t), y + ny * r * Math.cos(t), z + r * Math.sin(t)]; });
