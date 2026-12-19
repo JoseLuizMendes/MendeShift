@@ -46,12 +46,8 @@ export async function WorkSection({
         projects={projects.flatMap(({ slug, title, category, previewImage }) =>
           previewImage ? [{ slug, title, category, previewImage }] : [],
         )}
-        labels={{
-          group: work("views_label"),
-          list: work("view_list"),
-          tunnel: work("view_tunnel"),
-          hint: work("tunnel_hint"),
-        }}
+        hint={work("tunnel_hint")}
+        heading={{ as: "h2", text: work("title") }}
       >
       <PortfolioArchive
         projects={projects.map(({ slug, title, category, shortDesc, tech, previewImage, previewImageAlt }) => ({

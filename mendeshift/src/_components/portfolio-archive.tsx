@@ -14,6 +14,8 @@ export function PortfolioArchive({
   intro,
   count,
   archiveLink,
+  basePath = "/projetos",
+  dir = "works",
 }: {
   projects: DirectoryProject[];
   locale: string;
@@ -21,6 +23,9 @@ export function PortfolioArchive({
   intro: string;
   count: string;
   archiveLink?: string;
+  basePath?: string;
+  /** Nome da pasta nos rótulos "./works" e "~/mendeshift/works". */
+  dir?: string;
 }) {
   const [activeSlug, setActiveSlug] = useState(projects[0]?.slug);
   const active = projects.find((project) => project.slug === activeSlug) ?? projects[0];
@@ -29,7 +34,7 @@ export function PortfolioArchive({
   return (
     <div className="portfolio-frame portfolio-archive">
       <header className="portfolio-archive-intro">
-        <p className="portfolio-mono text-accent">INDEX / ./works</p>
+        <p className="portfolio-mono text-accent">INDEX / ./{dir}</p>
         <Heading className="portfolio-display">{title}<span className="text-accent">.</span></Heading>
         <p className="portfolio-lead">{intro}</p>
         {archiveLink && (
@@ -61,9 +66,9 @@ export function PortfolioArchive({
       </header>
       <section className="portfolio-archive-files" aria-label={title}>
         <TargetCorners />
-        <PortfolioDirectory projects={projects} locale={locale} activeSlug={active?.slug} onPreview={setActiveSlug} nameAs={archiveLink ? "h3" : "h2"} />
+        <PortfolioDirectory projects={projects} locale={locale} activeSlug={active?.slug} onPreview={setActiveSlug} nameAs={archiveLink ? "h3" : "h2"} basePath={basePath} />
         <div className="portfolio-archive-bar portfolio-mono">
-          <span>~/mendeshift/works</span>
+          <span>~/mendeshift/{dir}</span>
           <span>{count}</span>
         </div>
       </section>

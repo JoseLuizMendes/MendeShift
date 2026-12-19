@@ -126,14 +126,21 @@ export function preloadTunnel(projects: TunnelProject[]) {
   return atlasPromise;
 }
 
+// Libera a GPU um instante depois de desmontar: no Strict Mode (dev) o efeito roda de novo
+// no mesmo canvas logo em seguida, e um contexto já perdido faria o túnel cair na lista.
+const pendingLose = new WeakMap<HTMLCanvasElement, number>();
+
 export function WorkTunnel({
   projects,
   locale,
   hint,
+  onFail,
 }: {
   projects: TunnelProject[];
   locale: string;
   hint: string;
+  /** WebGL sem contexto ou shader que não compila: quem chamou mostra a lista. */
+  onFail: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -143,20 +150,22 @@ export function WorkTunnel({
   useEffect(() => {
     const canvas = canvasRef.current, wrap = wrapRef.current;
     if (!canvas || !wrap) return;
+    clearTimeout(pendingLose.get(canvas));
     const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
-    if (!gl) return;
+    if (!gl) return onFail();
 
     let disposed = false;
     const sh = (type: number, src: string) => {
       const s = gl.createShader(type)!;
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
-      return s;
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
     };
+    const vs = sh(gl.VERTEX_SHADER, VERT), fs = sh(gl.FRAGMENT_SHADER, FRAG);
+    if (!vs || !fs) return onFail();
     const prog = gl.createProgram()!;
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
     gl.linkProgram(prog);
     gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -281,9 +290,9 @@ export function WorkTunnel({
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       canvas.removeEventListener("click", onClick);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      pendingLose.set(canvas, window.setTimeout(() => gl.getExtension("WEBGL_lose_context")?.loseContext(), 0));
     };
-  }, [projects, locale, router]);
+  }, [projects, locale, router, onFail]);
 
   return (
     <div ref={wrapRef} className="work-tunnel">

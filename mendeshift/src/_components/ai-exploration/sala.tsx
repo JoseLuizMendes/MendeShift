@@ -1,13 +1,19 @@
 "use client";
 
 import Image, { getImageProps } from "next/image";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 
 import { ShaderImage } from "@/_components/shader-image";
+import { prefersReducedMotion } from "@/lib/motion";
 import { measure, type Tone } from "./contrast";
+import type { CidadeLabels, LocalId } from "./cidade-cena";
+
+// Chunk próprio, baixado só quando o slide da cidade está na tela (Playbook WebGL O2).
+const CidadeCena = dynamic(() => import("./cidade-cena"), { ssr: false });
 
 /**
  * Sala da AI Exploration (plano 09-Plano-IA, Frente 2).
@@ -25,6 +31,8 @@ export type Slide = {
   prompt?: string;
   link?: { href: string; label: string };
   shader?: { position?: number; wardrobeSrc?: string };
+  /** Cena 3D por cima do pôster (src). Com movimento reduzido, só o pôster. */
+  cidade?: { src: string; local: LocalId; labels: CidadeLabels };
   /** Largura ÷ altura do arquivo. Define o tamanho baixado (ver coverSizes). */
   ratio: number;
 };
@@ -74,7 +82,7 @@ export function Sala({
 }: {
   slides: Slide[];
   className?: string;
-  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string };
+  labels: { intro: string; copy: string; copied: string; back: string; backHref: string; cases: string; casesHref: string; prev: string; next: string; kicker: string; city?: { label: string; href: string } };
 }) {
   const [index, setIndex] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -82,6 +90,8 @@ export function Sala({
   const sections = useRef<(HTMLElement | null)[]>([]);
   // O próximo slide só monta depois que a página carregou: a foto dele (até 3840 px) disputava a rede e a CPU do 1º.
   const [warm, setWarm] = useState(false);
+  // A cena 3D só liga no 1º gesto: até lá o pôster fica parado e a página carrega leve (Lighthouse; plano aprovado pelo Zeca, 2026-12-19).
+  const [gesto, setGesto] = useState(false);
   const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([0]));
   const root = useRef<HTMLDivElement>(null);
   const state = useRef({ index: 0, busy: false, last: 0 });
@@ -100,7 +110,7 @@ export function Sala({
     }
   }, []);
 
-  const go = useCallback((dir: 1 | -1) => {
+  const go = useCallback((dir: 1 | -1, target?: number) => {
     const s = state.current;
     const now = performance.now();
     if (s.busy || now - s.last < 1000) return;
@@ -108,8 +118,9 @@ export function Sala({
     s.last = now;
     const els = slideEls();
     const cur = els[s.index];
-    const nextIndex = (s.index + dir + els.length) % els.length;
+    const nextIndex = target ?? (s.index + dir + els.length) % els.length;
     const next = els[nextIndex];
+    if (nextIndex === s.index) { s.busy = false; return; }
     const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
     setSeen((prev) => new Set(prev).add(nextIndex));
     setIndex(nextIndex);
@@ -142,6 +153,14 @@ export function Sala({
         },
       });
     });
+  }, []);
+
+  useEffect(() => {
+    const evs = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+    const on = () => { setGesto(true); off(); };
+    const off = () => evs.forEach((e) => window.removeEventListener(e, on, true));
+    evs.forEach((e) => window.addEventListener(e, on, { capture: true, passive: true }));
+    return off;
   }, []);
 
   useEffect(() => {
@@ -197,6 +216,19 @@ export function Sala({
       window.removeEventListener("resize", onResize);
     };
   }, [slides]);
+
+  // Âncora: /ai-exploration/<pasta>#<id> abre aquele slide.
+  useEffect(() => {
+    const open = () => {
+      const i = slides.findIndex((s) => `#${s.id}` === location.hash);
+      if (i < 0) return;
+      state.current.last = -Infinity; // a trava de 1 s entre trocas não vale para a âncora (em produção a página monta antes de 1 s)
+      go(i > state.current.index ? 1 : -1, i);
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [go, slides]);
 
   // Roda, toque e teclado. A sala ocupa a tela: o scroll da página fica parado.
   useEffect(() => {
@@ -261,7 +293,12 @@ export function Sala({
       <style>{CSS}</style>
       {slides.map((s, i) => (
         <section key={s.id} ref={(el) => { sections.current[i] = el; }} className="sala-slide" aria-hidden={i !== index} aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}>
-          {!near(i) ? null : s.shader ? (
+          {!near(i) ? null : s.cidade ? (
+            <>
+              <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={75} />
+              {i === index && gesto && !prefersReducedMotion() && <CidadeCena src={s.cidade.src} local={s.cidade.local} labels={s.cidade.labels} />}
+            </>
+          ) : s.shader ? (
             <ShaderImage className="sala-media" src={s.src} alt={s.alt} sizes={coverSizes(s.ratio)} position={s.shader.position} wardrobeSrc={s.shader.wardrobeSrc} trackParent />
           ) : (
             <Image className="sala-media" src={s.src} alt={s.alt} fill sizes={coverSizes(s.ratio)} priority={i === 0} quality={90} />
@@ -289,6 +326,7 @@ export function Sala({
         <nav className="sala-back">
           <span className="sala-mask"><Link className="sala-line sala-btn" href={labels.backHref} {...intent(labels.backHref)}>{labels.back}</Link></span>
           <span className="sala-mask"><Link className="sala-line" href={labels.casesHref} {...intent(labels.casesHref)}>{labels.cases}</Link></span>
+          {labels.city && <span className="sala-mask"><Link className="sala-line" href={labels.city.href} {...intent(labels.city.href)}>{labels.city.label}</Link></span>}
         </nav>
         <p className="sala-intro"><span className="sala-mask"><span className="sala-line">{labels.intro}</span></span></p>
         <p className="sala-kicker"><span>{labels.kicker}</span><span>AI EXPLORATION</span></p>

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
-import { Michroma } from "next/font/google";
 
 import { getServerTranslations } from "@/i18n/server";
 import { pageMetadata } from "@/lib/metadata";
 import { localeHref } from "@/lib/navigation";
-import { labStudies } from "@/lib/lab-studies";
-import { Sala, type Slide } from "@/_components/ai-exploration/sala";
-
-// Fonte dos títulos da sala (escolha do Zeca, 2026-12-05; DNA). Carregada só nesta rota.
-const michroma = Michroma({ weight: "400", subsets: ["latin"], variable: "--font-sala", display: "swap" });
+import { LAB_PASTAS } from "@/lib/lab-pastas";
+import { PortfolioArchive } from "@/_components/portfolio-archive";
+import { ColophonSection } from "@/_components/colophon-section";
+import { LabHashRedirect } from "@/_components/ai-exploration/lab-hash-redirect";
+import { getSlides } from "./slides";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -19,48 +18,41 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     locale,
     path: "/ai-exploration",
     title: "AI Exploration | MendeShift",
-    description: t("lab_intro"),
+    description: t("lab_folders_intro"),
   });
 }
 
+/** Entrada da AI Exploration: uma pasta por tipo de experimento; cada pasta abre a sala só com o dela. */
 export default async function AiExplorationPage({ params }: Props) {
   const { locale } = await params;
   const t = await getServerTranslations(locale, "portfolio");
-  const lang = locale === "pt" ? "pt" : "en";
-
-  // Proporções medidas nos arquivos em 2026-12-05: lab e agendamento 6536×4357, hero 6774×3387, estúdio 7752×4327.
-  // As 5 imagens geradas + os 3 estudos WebGL, um por tela (molde: nicolaromei.com/ai-exploration).
-  const slides: Slide[] = [
-    ...labStudies.map(({ id, prompt, ...copy }) => ({
-      id, prompt, title: copy[lang].title, alt: copy[lang].alt, src: `/portfolio/lab/${id}.webp`, ratio: 6536 / 4357,
-    })),
-    { id: "graphite", title: t("hero_study"), alt: "", src: "/portfolio/hero.webp", ratio: 6774 / 3387, shader: { position: 0.72 },
-      link: { href: localeHref("/#hero", locale), label: t("lab_open_home") } },
-    { id: "signal", title: t("project_study"), alt: "", src: "/portfolio/agendamento-api.webp", ratio: 6536 / 4357, shader: {} },
-    { id: "wardrobe", title: t("lab_wardrobe"), alt: "", src: "/portfolio/studio-developer.webp", ratio: 7752 / 4327,
-      shader: { position: 0.76, wardrobeSrc: "/portfolio/studio-founder.webp" },
-      link: { href: localeHref("/#about", locale), label: t("lab_open_studio") } },
-  ];
+  const slides = await getSlides(locale);
+  const folders = LAB_PASTAS.map(({ slug, ids }) => {
+    const items = ids.flatMap((id) => slides.filter((s) => s.id === id));
+    return {
+      slug,
+      title: t(`lab_pasta_${slug}`),
+      category: t(items.length === 1 ? "lab_item" : "lab_items", { count: items.length }),
+      shortDesc: t(`lab_pasta_${slug}_desc`),
+      tech: items.map((s) => s.title),
+      previewImage: items[0].src,
+      previewImageAlt: items[0].alt,
+    };
+  });
 
   return (
-    <main>
-      <h1 className="sr-only">AI Exploration</h1>
-      <Sala
-        className={michroma.variable}
-        slides={slides}
-        labels={{
-          intro: t("lab_intro"),
-          copy: t("lab_copy_prompt"),
-          copied: t("lab_prompt_copied"),
-          back: lang === "pt" ? "← Início" : "← Home",
-          backHref: localeHref("/", locale),
-          cases: lang === "pt" ? "Cases" : "Work",
-          casesHref: localeHref("/projetos", locale),
-          prev: t("lab_previous_image"),
-          next: t("lab_next_image"),
-          kicker: "R&D / ./lab",
-        }}
+    <main className="app-shell min-h-screen">
+      <LabHashRedirect base={localeHref("/ai-exploration", locale)} />
+      <PortfolioArchive
+        projects={folders}
+        locale={locale}
+        title="AI Exploration"
+        intro={t("lab_folders_intro")}
+        count={t("folder_count", { count: folders.length })}
+        basePath="/ai-exploration"
+        dir="lab"
       />
+      <ColophonSection />
     </main>
   );
 }
