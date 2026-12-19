@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 
 import {
   agentPose, agentVertices, cidadeGeometry, decodeCidade, modelCapacity, modelVertices, nearestOnNet, project, rede, ROAD_WIDTH, ROOF,
-  clearOverlaps, decoVertices, faceBudget, RIBBON, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
+  clearOverlaps, decoVertices, faceBudget, modelar, RIBBON, type Modelo, spawnAgents, stepAgents, toLatLon, toMeters, viewProjection, type Agente, type Orbita,
 } from "@/lib/cidade";
 
 /**
@@ -29,7 +29,8 @@ export type CidadeLabels = {
   aerial: string; day: string; simulated: string; intro: string; buildings: string; roads: string; heat: string; low: string;
 };
 
-type Marco = { name: string; osm: string; lat: number; lon: number };
+/** modelo: forma própria do prédio do marco (`modelar`), em metros a partir do ponto. */
+type Marco = { name: string; osm: string; lat: number; lon: number; modelo?: Modelo };
 
 type Local = {
   cidade: string; bairro: string; uf: string;
@@ -66,9 +67,19 @@ export const LOCAIS = {
       // O ponto do OSM cai na água: o marco vai ao ponto da areia mais perto dele (218 m), pela praia do OSM. [ESTIMATIVA]
       { name: "Curva da Jurema", osm: "way/48741792", lat: -20.307066, lon: -40.29039 },
       { name: "Ilha do Boi", osm: "node/539749775", lat: -20.310544, lon: -40.280725 },
-      { name: "Shopping Vitória", osm: "way/51522385", lat: -20.312626, lon: -40.288159 },
-      { name: "Assembleia Legislativa", osm: "relation/3663161", lat: -20.31216, lon: -40.289967 },
-      { name: "Tribunal de Justiça", osm: "way/51521252", lat: -20.313968, lon: -40.29226 },
+      // Modelos pelas fotos do Zeca (2026-12-19), alturas contando andares. [ESTIMATIVA] Shopping: corpo de 18 m (dados),
+      // bloco do cinema mais alto na ponta sul (eixo do prédio a 57°), rotunda com cúpula no centro, abóbadas nos corredores.
+      { name: "Shopping Vitória", osm: "way/51522385", lat: -20.312626, lon: -40.288159, modelo: {
+        partes: [{ n: [-0.545, -0.839], d: 100, h: 26 }],
+        cilindros: [{ c: [21, -14], r: 12, h: 22, cupula: 8 }],
+        abobadas: [{ a: [-31, -94], b: [81, 78], r: 6, z: 18 }, { a: [80, -52], b: [-38, 24], r: 6, z: 18 }],
+      } },
+      // Assembleia: alas de ~6 andares (20 m), torre de ~13 andares (45 m) ao norte, plenário redondo com cúpula.
+      { name: "Assembleia Legislativa", osm: "relation/3663161", lat: -20.31216, lon: -40.289967, modelo: {
+        h: 20, partes: [{ n: [0, 1], d: 21, h: 45 }], cilindros: [{ c: [13, -20], r: 13, h: 14, cupula: 7 }],
+      } },
+      // Tribunal: bloco em X de ~5 andares (18 m).
+      { name: "Tribunal de Justiça", osm: "way/51521252", lat: -20.313968, lon: -40.29226, modelo: { h: 18 } },
       { name: "Praça do Papa", osm: "way/223264720", lat: -20.317325, lon: -40.294565 },
       { name: "Terceira Ponte", osm: "way/48496350", lat: -20.321403, lon: -40.284198 },
     ],
@@ -367,8 +378,9 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
       const size = cidadeGeometry({ ...city, buildings: [], roads: [] }).size;
       const TOPO: Cam = { ...TOPO0, dist: local.topo };
       const marcos = MARCOS.map((m) => toMeters(city, size, m.lat, m.lon));
-      const fb = faceBudget(city, budget.tris);
-      const geo = cidadeGeometry(city, fb.faces, marcos, { maxLines: budget.lines, maxRoofs: fb.roofs, sidewalks: budget.sidewalks });
+      const mod = modelar(city, marcos, MARCOS.map((m) => m.modelo));
+      const fb = faceBudget(mod.cidade, budget.tris);
+      const geo = cidadeGeometry(mod.cidade, fb.faces, marcos, { maxLines: budget.lines, maxRoofs: fb.roofs, sidewalks: budget.sidewalks, extra: mod });
       const net = rede(city);
 
       // O ônibus da câmera: na avenida, sempre pela rua mais reta.
