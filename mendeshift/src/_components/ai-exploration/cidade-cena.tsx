@@ -38,14 +38,14 @@ type Local = {
   marcos: Marco[];
   /** O ônibus que a câmera acompanha sai deste ponto da avenida. */
   avenida: { name: string; lat: number; lon: number };
-  /** Distância da câmera no alto (m): o recorte inteiro na tela. */
+  /** Distância da câmera de drone (m) no começo de cada volta: baixa e inclinada, com horizonte. */
   topo: number;
 };
 
 export const LOCAIS = {
   // Recorte baixado em 2026-12-18.
   cariacica: {
-    cidade: "Cariacica", bairro: "Campo Grande", uf: "ES", topo: 3200,
+    cidade: "Cariacica", bairro: "Campo Grande", uf: "ES", topo: 950,
     marcos: [
       { name: "Terminal de Campo Grande", osm: "way/92736142", lat: -20.346051, lon: -40.396677 },
       { name: "Hospital São Francisco", osm: "way/366601657", lat: -20.339843, lon: -40.390022 },
@@ -60,19 +60,24 @@ export const LOCAIS = {
   },
   // Orla de Vitória (marcos escolhidos pelo Zeca, 2026-12-19; pontos do OSM baixados no mesmo dia), de norte a sul.
   vitoria: {
-    cidade: "Vitória", bairro: "Orla", uf: "ES", topo: 4300, // recorte de ~3,1 × 6,3 km (com a Terceira Ponte inteira)
+    cidade: "Vitória", bairro: "Orla", uf: "ES", topo: 1050, // recorte de ~3,1 × 6,3 km (com a Terceira Ponte inteira)
     marcos: [
       { name: "Ponte da Passagem", osm: "way/51846966", lat: -20.285911, lon: -40.30375 },
       { name: "Praça dos Namorados", osm: "way/450349863", lat: -20.299771, lon: -40.291351 },
       // O ponto do OSM cai na água: o marco vai ao ponto da areia mais perto dele (218 m), pela praia do OSM. [ESTIMATIVA]
       { name: "Curva da Jurema", osm: "way/48741792", lat: -20.307066, lon: -40.29039 },
       { name: "Ilha do Boi", osm: "node/539749775", lat: -20.310544, lon: -40.280725 },
-      // Modelos pelas fotos do Zeca (2026-12-19), alturas contando andares. [ESTIMATIVA] Shopping: corpo de 18 m (dados),
-      // bloco do cinema mais alto na ponta sul (eixo do prédio a 57°), rotunda com cúpula no centro, abóbadas nos corredores.
+      // Modelos pelas fotos do Zeca (2026-12-19), alturas contando andares. [ESTIMATIVA] Shopping (eixo do prédio a 57°; a
+      // fachada da foto é a noroeste, de frente para o estacionamento): corpo de 18 m (dados), bloco do Cinemark de 26 m
+      // na ponta sudoeste, perto da Terceira Ponte; cúpula de vidro logo atrás da entrada principal e coberturas curvas
+      // ao longo da fachada, dos dois lados dela, e numa segunda galeria mais ao fundo.
       { name: "Shopping Vitória", osm: "way/51522385", lat: -20.312626, lon: -40.288159, modelo: {
         partes: [{ n: [-0.545, -0.839], d: 100, h: 26 }],
-        cilindros: [{ c: [21, -14], r: 12, h: 22, cupula: 8 }],
-        abobadas: [{ a: [-31, -94], b: [81, 78], r: 6, z: 18 }, { a: [80, -52], b: [-38, 24], r: 6, z: 18 }],
+        cilindros: [{ c: [0, 0], r: 14, h: 22, cupula: 8 }],
+        abobadas: [
+          { a: [-52, -80], b: [-10, -16], r: 5, z: 18 }, { a: [10, 15], b: [71, 109], r: 5, z: 18 },
+          { a: [1, -109], b: [116, 68], r: 5, z: 18 },
+        ],
       } },
       // Assembleia: alas de ~6 andares (20 m), torre de ~13 andares (45 m) ao norte, plenário redondo com cúpula.
       { name: "Assembleia Legislativa", osm: "relation/3663161", lat: -20.31216, lon: -40.289967, modelo: {
@@ -89,8 +94,9 @@ export const LOCAIS = {
 export type LocalId = keyof typeof LOCAIS;
 
 type Cam = Orbita & { fov: number };
-// Começo e fim de cada volta do passeio: o recorte todo visto do alto (dist vem do local).
-const TOPO0: Omit<Cam, "dist"> = { tx: 0, ty: 0, az: -15, el: 58, fov: 40 };
+// Começo e fim de cada volta do passeio: drone a ~400 m, inclinado, a cidade até o horizonte (dist vem do local). Do alto,
+// o recorte inteiro parecia uma maquete numa folha (Zeca, 2026-12-19).
+const TOPO0: Omit<Cam, "dist"> = { tx: 0, ty: 0, az: -15, el: 24, fov: 46 };
 // Câmera atrás do ônibus: alvo 20 m à frente dele, olho a ~6 m do chão.
 const RUA = { ahead: 20, el: 9, dist: 40, fov: 52 };
 // Celular x computador. `tris`: triângulos das paredes e telhados (`faceBudget`), medidos com chão (sem calçada no
@@ -108,7 +114,7 @@ const TAGS = 6;
 const NIGHT_RGB = [0.043, 0.047, 0.059]; // #0b0c0f
 const DAY_SKY = 0.93;
 
-const FOG = "float fog(float w){ return clamp(1.0 - w / 5600.0, 0.12, 1.0); }";
+const FOG = "float fog(float w){ return 1.0 - smoothstep(1400.0, 6500.0, w); }"; // longe, some no céu: sem horizonte de papel
 const vec3 = (c: number[]) => `vec3(${c.map((v) => v.toFixed(3)).join(", ")})`;
 // Fundo da noite ao dia: lum 0 noite, 1 dia.
 const BG = `uniform float lum; vec3 bg(){ return mix(${vec3(NIGHT_RGB)}, vec3(${DAY_SKY}), lum); }`;
@@ -117,7 +123,9 @@ const HASH = "float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))
 // Abertura: os prédios sobem do chão numa onda que sai do ponto `gro` com raio `grow` (m); o contorno no chão chega antes.
 const GROW = `uniform float grow; uniform vec2 gro;
 float rise(vec2 p){ float k = clamp((grow - length(p - gro)) / 260.0, 0.0, 1.0); return k * k * (3.0 - 2.0 * k); }
-float shown(vec2 p, float lead){ return clamp((grow + lead - length(p - gro)) / 220.0, 0.0, 1.0); }
+// A borda do recorte (hsz: meia largura e meia altura) se apaga em 600 m: a cidade continua no escuro, não acaba num corte.
+uniform vec2 hsz; float edge(vec2 p){ vec2 d = hsz - abs(p); return smoothstep(0.0, 600.0, min(d.x, d.y)); }
+float shown(vec2 p, float lead){ return clamp((grow + lead - length(p - gro)) / 220.0, 0.0, 1.0) * edge(p); }
 // Com a câmera baixa, milhares de arestas longe caem no mesmo pixel: somem antes de virar uma faixa branca no horizonte.
 uniform float alt; float dense(float w){ return 1.0 - 0.92 * smoothstep(5.0, 22.0, w / max(alt, 30.0)); }`;
 
@@ -136,14 +144,14 @@ void main(){ float o = min(1.0, a * (1.0 + 1.2 * f));
 const FACE_VS = `${GROW}
 attribute vec4 p; attribute float u; uniform mat4 m;
 varying float z; varying float sh; varying float fl; varying float d; varying float uu;
-varying float dn; varying vec2 wp;
-void main(){ gl_Position = m * vec4(p.xy, p.z * rise(p.xy), 1.0); fl = step(1.5, p.w); sh = p.w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; dn = dense(d); wp = p.xy; }`;
+varying float dn; varying vec2 wp; varying float ed;
+void main(){ gl_Position = m * vec4(p.xy, p.z * rise(p.xy), 1.0); fl = step(1.5, p.w); sh = p.w - 2.0 * fl; z = p.z; uu = u; d = gl_Position.w; dn = dense(d); wp = p.xy; ed = edge(p.xy); }`;
 const HALF = ROAD_WIDTH.map((w) => (w / 2).toFixed(2)); // meia largura do asfalto, para o shader
 const HIGHP = "#extension GL_OES_standard_derivatives : enable\nprecision highp float;";
 // Detalhe (grade, faixa) só enquanto cabe em pixels: com fwidth, some antes de serrilhar ou tremer.
 const FACE_FS = `${HIGHP}
 ${BG} ${ACC} ${FOG} ${HASH}
-uniform float heat; varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float dn; varying vec2 wp;
+uniform float heat; varying float z; varying float sh; varying float fl; varying float d; varying float uu; varying float dn; varying vec2 wp; varying float ed;
 void main(){
   float f = fog(d), g = 0.0, lit = 0.0, roof = step(uu, ${ROOF + 1}.0);
   if (uu > ${ROOF + 1}.0 && gl_FrontFacing) {
@@ -164,7 +172,7 @@ void main(){
   fill = mix(fill, mix(mix(vec3(0.085, 0.09, 0.1), ACC * 0.16, fl) + vec3(0.06) * hatch, vec3(0.9 - 0.12 * fl - 0.08 * hatch), lum), roof * f);
   float a = mix(mix(max(0.55, lit), 0.82, lum), 0.92, roof); // de dia, fachada branca quase opaca
   vec3 grid = mix(mix(vec3(0.62, 0.66, 0.74), ACC, fl), vec3(0.6), lum);
-  gl_FragColor = vec4(grid * g + fill * a * (1.0 - g), g + a * (1.0 - g)); // alfa pré-multiplicado
+  gl_FragColor = vec4(grid * g + fill * a * (1.0 - g), g + a * (1.0 - g)) * ed; // alfa pré-multiplicado
 }`;
 // Chão numa passada só, opaco: terreno com grade de 50 m; calçada com meio-fio; asfalto com eixo duplo nas principais e
 // tracejado nas terciárias, cortados antes do cruzamento, com zebra e linha de parada; dois trilhos na ferrovia. A ordem
@@ -253,7 +261,7 @@ void main(){
 const AGENT_VS = `${FOG}
 attribute vec4 g; uniform mat4 m; uniform float dpr; varying float a; varying float k;
 void main(){ gl_Position = m * vec4(g.xy, g.z + (g.w < 1.5 ? 1.0 : 1.6), 1.0);
-  a = max(fog(gl_Position.w), 0.3) * step(400.0, gl_Position.w); k = g.w; gl_PointSize = (g.w < 1.5 ? 3.0 : 2.0) * dpr; }`;
+  a = fog(gl_Position.w) * step(400.0, gl_Position.w); k = g.w; gl_PointSize = (g.w < 1.5 ? 3.0 : 2.0) * dpr; }`;
 const AGENT_FS = `precision mediump float; varying float a; varying float k;
 void main(){ if (a <= 0.0 || length(gl_PointCoord - 0.5) > 0.5) discard;
   vec3 c = k < 0.5 ? vec3(1.0, 0.98, 0.92) : k < 1.5 ? vec3(1.0, 0.52, 0.5) : vec3(0.82, 0.86, 0.92);
@@ -376,8 +384,9 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
       const city = decodeCidade(buf);
       const budget = matchMedia("(pointer: coarse)").matches ? BUDGET.coarse : BUDGET.fine;
       const size = cidadeGeometry({ ...city, buildings: [], roads: [] }).size;
-      const TOPO: Cam = { ...TOPO0, dist: local.topo };
       const marcos = MARCOS.map((m) => toMeters(city, size, m.lat, m.lon));
+      // O drone mira o meio dos marcos (no centro do recorte de Vitória só há mar).
+      const TOPO: Cam = { ...TOPO0, dist: local.topo, tx: marcos.reduce((a, m) => a + m[0], 0) / marcos.length, ty: marcos.reduce((a, m) => a + m[1], 0) / marcos.length };
       const mod = modelar(city, marcos, MARCOS.map((m) => m.modelo));
       const fb = faceBudget(mod.cidade, budget.tris);
       const geo = cidadeGeometry(mod.cidade, fb.faces, marcos, { maxLines: budget.lines, maxRoofs: fb.roofs, sidewalks: budget.sidewalks, extra: mod });
@@ -561,7 +570,7 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
         const m = viewProjection(cam, W / H || 1, cam.fov);
         const az = (cam.az * Math.PI) / 180, flat = cam.dist * Math.cos((cam.el * Math.PI) / 180);
         const [nl, nt] = modelVertices(net, agents, [cam.tx + flat * Math.sin(az), cam.ty - flat * Math.cos(az)], mLines, mTris);
-        const grow = { grow: fx.grow, gro, alt: cam.dist * Math.sin((cam.el * Math.PI) / 180) };
+        const grow = { grow: fx.grow, gro, alt: cam.dist * Math.sin((cam.el * Math.PI) / 180), hsz: [size[0] / 2, size[1] / 2] };
         const ringOn = typeof phase === "number" ? fx.ring : 0;
         const ringAt = typeof phase === "number" ? marcos[phase] : [0, 0];
 
@@ -761,7 +770,7 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
         const t = gsap.timeline({ onComplete: volta }); // nova a cada volta: as partidas são lidas da câmera de agora
         if (first) {
           first = false;
-          Object.assign(orbit, { ...TOPO, el: 78, dist: TOPO.dist * 1.3, az: TOPO.az - 40 });
+          Object.assign(orbit, { ...TOPO, el: 40, dist: TOPO.dist * 1.6, az: TOPO.az - 40 }); // drone mais alto que desce
           t.call(() => { phase = "intro"; box.current?.setAttribute("data-intro", ""); });
           t.to(orbit, { ...TOPO, duration: 7, ease: "power2.inOut" }, 0);
           t.to(fx, { route: route[route.length - 1], glow: 0.9, duration: 2.8, ease: "power1.inOut" }, 1.4);
@@ -789,10 +798,10 @@ export default function CidadeCena({ src, local: id, labels }: { src: string; lo
         // Sensor demográfico: as vias acendem pela densidade de pedestres simulados; alguns ganham etiqueta.
         t.call(() => {
           phase = "heat";
-          const walkers = agents.filter((a) => { if (a.car) return false; const [x, y] = agentPose(net, a); return Math.hypot(x, y) < 320; }); // no quadro
+          const walkers = agents.filter((a) => { if (a.car) return false; const [x, y] = agentPose(net, a); return Math.hypot(x - TOPO.tx, y - TOPO.ty) < 320; }); // no quadro
           tagged = Array.from({ length: Math.min(TAGS, walkers.length) }, (_, i) => walkers[Math.floor(((i + 0.5) * walkers.length) / TAGS)]);
         });
-        t.to(orbit, { tx: 0, ty: 0, az: "+=30", el: 62, dist: 900, fov: 40, duration: 3, ease: "power2.inOut" });
+        t.to(orbit, { tx: TOPO.tx, ty: TOPO.ty, az: "+=30", el: 34, dist: 1000, fov: 44, duration: 3, ease: "power2.inOut" });
         glitch(t);
         t.to(fx, { heat: 1, duration: 0.01 }, "<");
         t.call(() => box.current?.setAttribute("data-sensor", ""));
